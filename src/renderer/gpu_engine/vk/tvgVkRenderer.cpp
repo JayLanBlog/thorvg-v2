@@ -797,13 +797,15 @@ bool VkRenderer::preRender()
                         0, 0, nullptr, 0, nullptr, 1, &barrier);
                 }
             } else {
-                // Internal texture: always transition from UNDEFINED
-                barrier.srcAccessMask = 0;
-                barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-                vkCmdPipelineBarrier(cmd,
-                    VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
-                    VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-                    0, 0, nullptr, 0, nullptr, 1, &barrier);
+                // Internal texture: transition only on first frame (stays COLOR_ATTACHMENT_OPTIMAL)
+                if (mExternalLayout != VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL) {
+                    barrier.srcAccessMask = 0;
+                    barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+                    vkCmdPipelineBarrier(cmd,
+                        VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                        VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                        0, 0, nullptr, 0, nullptr, 1, &barrier);
+                }
             }
             mExternalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         }
