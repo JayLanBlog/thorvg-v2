@@ -59,12 +59,16 @@ private:
     GpuBuffer*         mLastVertexBuffer = nullptr;  // track last bound VB
     GpuBuffer*         mLastIndexBuffer  = nullptr;  // track last bound IB
     void*              mLastBindGroup    = nullptr;  // track last bound bindGroup
+    bool               mFrameSubmitted = false;  // double-buffered: previous frame pending
 
     // Vertex buffer cache: hash(worldVerts + triIndices) → {vertexBuffer, indexBuffer}
     std::unordered_map<uint64_t, std::pair<GpuBuffer*, GpuBuffer*>> mVertexCache;
 
     // RenderData cache: hash(path+transform+fill) → cached VkRenderDataShape*
     std::unordered_map<uint64_t, void*> mRenderDataCache;
+
+    // BindGroup cache: hash(uniformData) → shared BindGroup (dedup across shapes)
+    std::unordered_map<uint64_t, void*> mBindGroupCache;
 
     void initPipelines();
     void releasePipelines();

@@ -159,14 +159,18 @@ VkRenderer::~VkRenderer()
         if (bufs.second) mDevice->destroyBuffer(bufs.second);
     }
     mVertexCache.clear();
-    // Clean up cached RenderData
+    // Clean up cached RenderData (their uniformBuffers but NOT bindGroups — now shared)
     for (auto& [hash, rd] : mRenderDataCache) {
         auto* vkd = static_cast<VkRenderDataShape*>(rd);
         if (vkd->uniformBuffer) mDevice->destroyBuffer(vkd->uniformBuffer);
-        if (vkd->bindGroup)     mDevice->destroyBindGroup(vkd->bindGroup);
         delete vkd;
     }
     mRenderDataCache.clear();
+    // Clean up shared BindGroup cache
+    for (auto& [hash, bg] : mBindGroupCache) {
+        if (bg) mDevice->destroyBindGroup((GpuBindGroup*)bg);
+    }
+    mBindGroupCache.clear();
     delete mDevice;
 }
 
@@ -702,13 +706,25 @@ RenderData VkRenderer::prepare(const RenderShape& rshape, RenderData data,
         vkData->hasCachedUniform = true;
     }
 
-    // 创建 BindGroup
+    // 创建/复用 BindGroup (same color/gradient → same BindGroup, shared across shapes)
     if (!vkData->bindGroup) {
-        GpuBindGroupEntry entries[] = {
-            { 0, GpuBindingType::UniformBuffer, {vkData->uniformBuffer}, 0, sizeof(uniformData) },
-        };
-        GpuBindGroupDesc bgDesc = { 1, entries };
-        vkData->bindGroup = mDevice->createBindGroup(bgDesc);
+        // Compute hash of uniform data to dedup BindGroups
+        uint64_t uHash = 14695981039346656037ULL;
+        for (int j = 0; j < 8; j++) {
+            uint64_t bits; memcpy(&bits, &uniformData[j], sizeof(float));
+            uHash ^= bits; uHash *= 1099511628211ULL;
+        }
+        auto bgIt = mBindGroupCache.find(uHash);
+        if (bgIt != mBindGroupCache.end()) {
+            vkData->bindGroup = (GpuBindGroup*)bgIt->second;
+        } else {
+            GpuBindGroupEntry entries[] = {
+                { 0, GpuBindingType::UniformBuffer, {vkData->uniformBuffer}, 0, sizeof(uniformData) },
+            };
+            GpuBindGroupDesc bgDesc = { 1, entries };
+            vkData->bindGroup = mDevice->createBindGroup(bgDesc);
+            mBindGroupCache[uHash] = vkData->bindGroup;
+        }
     }
 
     // Store in cache for subsequent frames (only on first creation)
@@ -740,6 +756,12 @@ bool VkRenderer::postUpdate()
 bool VkRenderer::preRender()
 {
     VK_PERF_BEGIN();
+
+    // Double-buffered: wait for previous frame's GPU work while CPU recorded this frame
+    if (mFrameSubmitted) {
+        mDevice->waitSubmit();  // resets CB, begins new CB
+        mFrameSubmitted = false;
+    }
 
     // 1. Transition image layout to COLOR_ATTACHMENT_OPTIMAL
     if (mExternalTexture) {
@@ -913,12 +935,11 @@ bool VkRenderer::sync()
     gPerfTrace.syncSubmit.record(std::chrono::duration<double, std::milli>(t1 - t0).count());
 #endif
 
-    // Single wait — uses waitSubmit() which only resets the CB, not the entire pool
-    mDevice->waitSubmit();
+    // Defer waitSubmit to next frame's preRender for CPU-GPU overlap
+    mFrameSubmitted = true;
 
 #ifdef TVG_VK_PERF_TRACE
-    auto t2 = std::chrono::high_resolution_clock::now();
-    gPerfTrace.syncWait.record(std::chrono::duration<double, std::milli>(t2 - t1).count());
+    gPerfTrace.syncWait.record(0.0);  // no wait in this call
 #endif
 
     VK_PERF_FRAME();
@@ -943,7 +964,7 @@ void VkRenderer::dispose(RenderData data)
 
         if (!isCached) {
             if (vkData->uniformBuffer) mDevice->destroyBuffer(vkData->uniformBuffer);
-            if (vkData->bindGroup)     mDevice->destroyBindGroup(vkData->bindGroup);
+            // bindGroup is now shared via mBindGroupCache — don't destroy here
             if (vkData->ownsGeometry && vkData->vertexBuffer && vkData->vertexBuffer != mQuadVertexBuffer) {
                 mDevice->destroyBuffer(vkData->vertexBuffer);
             }
