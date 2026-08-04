@@ -36,6 +36,7 @@ struct VkBuffer : GpuBuffer {
     VkDeviceMemory      memory = VK_NULL_HANDLE;
     uint64_t            size{};
     GpuBufferUsage      usage{};
+    void*               mapped = nullptr;  // persistent mapping for HOST_VISIBLE buffers
 };
 
 struct VkTexture : GpuTexture {

@@ -178,11 +178,11 @@ GpuBuffer* VulkanDevice::createBuffer(const GpuBufferDesc& desc)
     vkAllocateMemory(mVkDevice, &allocInfo, nullptr, &buf->memory);
     vkBindBufferMemory(mVkDevice, buf->buffer, buf->memory, 0);
 
+    // Persistently map HOST_VISIBLE buffers for zero-overhead writes
+    vkMapMemory(mVkDevice, buf->memory, 0, desc.size, 0, &buf->mapped);
+
     if (desc.initialData) {
-        void* mapped;
-        vkMapMemory(mVkDevice, buf->memory, 0, desc.size, 0, &mapped);
-        memcpy(mapped, desc.initialData, desc.size);
-        vkUnmapMemory(mVkDevice, buf->memory);
+        memcpy(buf->mapped, desc.initialData, desc.size);
     }
     return buf;
 }
@@ -190,10 +190,14 @@ GpuBuffer* VulkanDevice::createBuffer(const GpuBufferDesc& desc)
 void VulkanDevice::writeBuffer(GpuBuffer* buffer, uint64_t offset, const void* data, uint64_t size)
 {
     auto* buf = static_cast<VkBuffer*>(buffer);
-    void* mapped;
-    vkMapMemory(mVkDevice, buf->memory, offset, size, 0, &mapped);
-    memcpy(mapped, data, size);
-    vkUnmapMemory(mVkDevice, buf->memory);
+    if (buf->mapped) {
+        memcpy((uint8_t*)buf->mapped + offset, data, size);
+    } else {
+        void* mapped;
+        vkMapMemory(mVkDevice, buf->memory, offset, size, 0, &mapped);
+        memcpy(mapped, data, size);
+        vkUnmapMemory(mVkDevice, buf->memory);
+    }
 }
 
 void* VulkanDevice::mapBuffer(GpuBuffer* buffer, uint64_t offset, uint64_t size)
@@ -213,6 +217,7 @@ void VulkanDevice::unmapBuffer(GpuBuffer* buffer)
 void VulkanDevice::destroyBuffer(GpuBuffer* buffer)
 {
     auto* buf = static_cast<VkBuffer*>(buffer);
+    if (buf->mapped) { vkUnmapMemory(mVkDevice, buf->memory); buf->mapped = nullptr; }
     if (buf->buffer) vkDestroyBuffer(mVkDevice, buf->buffer, nullptr);
     if (buf->memory) vkFreeMemory(mVkDevice, buf->memory, nullptr);
     delete buf;
