@@ -38,13 +38,13 @@ void WgContext::initialize(const WgCanvas::Context& ctx)
     samplerLinearMirror = createSampler(WGPUFilterMode_Linear, WGPUMipmapFilterMode_Linear, WGPUAddressMode_MirrorRepeat, 4);
     samplerLinearClamp = createSampler(WGPUFilterMode_Linear, WGPUMipmapFilterMode_Linear, WGPUAddressMode_ClampToEdge, 4);
 
-    layouts.initialize(device);
+    layouts.initialize(nullptr);
 }
 
 
 void WgContext::release()
 {
-    layouts.release();
+    layouts.release(nullptr);
     releaseSampler(samplerLinearClamp);
     releaseSampler(samplerLinearMirror);
     releaseSampler(samplerLinearRepeat);

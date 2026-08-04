@@ -36,6 +36,10 @@
     #include "tvgWgRenderer.h"
 #endif
 
+#ifdef THORVG_VK_ENGINE_SUPPORT
+    #include "gpu_engine/vk/tvgVkRenderer.h"
+#endif
+
 
 /************************************************************************/
 /* Canvas Class Implementation                                          */
@@ -152,6 +156,99 @@ SwCanvas* SwCanvas::gen(EngineOption op) noexcept
     TVGLOG("RENDERER", "SwCanvas is not supported");
     return nullptr;
 }
+
+
+// ============================================================================
+//  VkCanvas
+// ============================================================================
+
+Result VkCanvas::target(uint32_t w, uint32_t h, ColorSpace cs) noexcept
+{
+    return VkCanvas::target({nullptr, nullptr, nullptr}, w, h, cs);
+}
+
+Result VkCanvas::target(const Context& ctx, uint32_t w, uint32_t h, ColorSpace cs) noexcept
+{
+#ifdef THORVG_VK_ENGINE_SUPPORT
+    if (pImpl->status == Status::Updating || pImpl->status == Status::Drawing) return Result::InsufficientCondition;
+
+    auto ret = static_cast<VkRenderer*>(pImpl->renderer)->target(ctx, w, h, cs);
+    if (ret != Result::Success) return ret;
+
+    pImpl->vport = {{0, 0}, {(int32_t)w, (int32_t)h}};
+    pImpl->renderer->viewport(pImpl->vport);
+    pImpl->status = Status::Damaged;
+
+    return Result::Success;
+#endif
+    return Result::NonSupport;
+}
+
+Result VkCanvas::target(void* texture, uint32_t w, uint32_t h, ColorSpace cs) noexcept
+{
+#ifdef THORVG_VK_ENGINE_SUPPORT
+    if (pImpl->status == Status::Updating || pImpl->status == Status::Drawing) return Result::InsufficientCondition;
+
+    auto* renderer = static_cast<VkRenderer*>(pImpl->renderer);
+
+    // Swapchain pair: {VkImage, VkImageView} struct
+    struct SwapchainPair { VkImage img; VkImageView view; };
+    auto* pair = (SwapchainPair*)texture;
+
+    auto* vkTex = new VkTexture();
+    vkTex->image = pair->img;               // swapchain-owned - needed for layout barriers
+    vkTex->memory = VK_NULL_HANDLE;         // swapchain-owned
+    vkTex->imageView = pair->view;
+    vkTex->width = w;
+    vkTex->height = h;
+    vkTex->format = GpuTextureFormat::BGRA8Unorm;
+
+    auto ret = renderer->target(vkTex, w, h, cs);
+    if (ret != Result::Success) return ret;
+
+    pImpl->vport = {{0, 0}, {(int32_t)w, (int32_t)h}};
+    pImpl->renderer->viewport(pImpl->vport);
+    pImpl->status = Status::Damaged;
+    return Result::Success;
+#endif
+    return Result::NonSupport;
+}
+
+void VkCanvas::nativeHandles(void** instance, void** device, void** queue, uint32_t* queueFamily) noexcept
+{
+#ifdef THORVG_VK_ENGINE_SUPPORT
+    auto* vkDev = static_cast<VkRenderer*>(pImpl->renderer)->getVulkanDevice();
+    if (vkDev) {
+        *instance = (void*)vkDev->getNativeInstance();
+        *device = (void*)vkDev->getNativeDevice();
+        *queue = (void*)vkDev->getNativeQueue();
+        if (queueFamily) *queueFamily = vkDev->getQueueFamily();
+    }
+#endif
+}
+
+VkCanvas* VkCanvas::gen(EngineOption op) noexcept
+{
+#ifdef THORVG_VK_ENGINE_SUPPORT
+    if (engineInit > 0) {
+        auto renderer = new VkRenderer(TaskScheduler::threads(), op);
+        renderer->ref();
+        auto ret = new VkCanvas;
+        ret->pImpl->renderer = renderer;
+        return ret;
+    }
+#endif
+    TVGLOG("RENDERER", "VkCanvas is not supported");
+    return nullptr;
+}
+
+VkCanvas::~VkCanvas()
+{
+    // VkRenderer managed by canvas ref-count
+    if (pImpl->renderer) pImpl->renderer->unref();
+}
+
+VkCanvas::VkCanvas() {}
 
 
 /************************************************************************/

@@ -4,7 +4,7 @@ source_file = [
 ]
 
 engine_dep += [declare_dependency(
-    include_directories : include_directories('.'),
+    include_directories : include_directories('.', 'gpu'),
     sources             : source_file
 )]
 
@@ -15,3 +15,5 @@ endif
 if wg_engine
     subdir('wg')
 endif
+
+subdir('vk')

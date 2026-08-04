@@ -23,23 +23,27 @@
 #ifndef _TVG_WG_TEXTURE_MGR_H_
 #define _TVG_WG_TEXTURE_MGR_H_
 
-#include "tvgWgCommon.h"
+#include "tvgRender.h"
+#include "../dawn/tvgDawnDevice.h"
 #include "tvgInlist.h"
+
+using tvg::FilterMethod;
+using tvg::RenderSurface;
 
 struct WgTextureEntry
 {
     INLIST_ITEM(WgTextureEntry);
-    WGPUTexture texture{};
-    WGPUTextureView textureView{};
-    WGPUBindGroup bindGroup{};
+    tvg::GpuTexture* texture{};
+    tvg::GpuTexture* textureView{};
+    tvg::GpuBindGroup* bindGroup{};
     uint32_t refCnt = 0;
 };
 
 struct WgTextureMgr
 {
-    const WgTextureEntry* retain(WgContext& context, const RenderSurface* surface, FilterMethod filter, bool refreshTexture);
-    void release(WgContext& context, const RenderSurface* surface, FilterMethod filter, WGPUTexture texture);
-    void clear(WgContext& context);
+    const WgTextureEntry* retain(tvg::GpuDevice* device, const RenderSurface* surface, FilterMethod filter, bool refreshTexture);
+    void release(tvg::GpuDevice* device, const RenderSurface* surface, FilterMethod filter, tvg::GpuTexture* texture);
+    void clear(tvg::GpuDevice* device);
 
     struct SurfaceEntry
     {
@@ -50,8 +54,8 @@ struct WgTextureMgr
     };
 
     SurfaceEntry* find(const RenderSurface* surface);
-    static void upload(WgContext& context, WgTextureEntry& entry, const RenderSurface* surface, FilterMethod filter);
-    static void releaseEntry(WgContext& context, WgTextureEntry& entry);
+    static void upload(tvg::GpuDevice* device, WgTextureEntry& entry, const RenderSurface* surface, FilterMethod filter);
+    static void releaseEntry(tvg::GpuDevice* device, WgTextureEntry& entry);
     static WGPUTextureFormat textureFormat(const RenderSurface* surface);
 
     tvg::Inlist<SurfaceEntry> surfaces;

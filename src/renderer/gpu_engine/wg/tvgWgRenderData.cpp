@@ -24,59 +24,64 @@
 #include <algorithm>
 #include <cmath>
 #include "tvgCommon.h"
+#include "tvgGpuCommon.h"
 #include "tvgWgTessellator.h"
 #include "tvgWgRenderData.h"
 #include "tvgWgTextureMgr.h"
 #include "tvgWgShaderTypes.h"
+#include "tvgWgBindGroups.h"
+#include "../dawn/tvgDawnDevice.h"
 
 //***********************************************************************
 // WgImageData
 //***********************************************************************
 
-void WgImageData::update(WgContext& context, const RenderSurface* surface, FilterMethod filter)
+void WgImageData::update(tvg::GpuDevice* context, const RenderSurface* surface, FilterMethod filter)
 {
     auto bytesPerRow = surface->stride * CHANNEL_SIZE(surface->cs);
     auto dataSize = static_cast<uint64_t>(bytesPerRow) * surface->h;
     // allocate new texture handle
-    if (context.allocateTexture(texture, surface->w, surface->h, WgTextureMgr::textureFormat(surface), surface->data, bytesPerRow, dataSize)) {
-        context.releaseTextureView(textureView);
-        textureView = context.createTextureView(texture);
+    if (context->allocateTexture(texture, surface->w, surface->h, WgTextureMgr::textureFormat(surface), surface->data, bytesPerRow, dataSize)) {
+        context->destroyTexture(textureView);
+        // DawnTexture wraps the view internally
+        textureView = texture;
         // update bind group
-        context.layouts.releaseBindGroup(bindGroup);
-        auto sampler = (filter == FilterMethod::Bilinear) ? context.samplerLinearClamp : context.samplerNearestClamp;
-        bindGroup = context.layouts.createBindGroupTexSampled(sampler, textureView);
+        context->destroyBindGroup(bindGroup);
+        auto sampler = (filter == FilterMethod::Bilinear) ? static_cast<DawnDevice*>(context)->samplerLinearClamp() : static_cast<DawnDevice*>(context)->samplerNearestClamp();
+        bindGroup = WgBindGroupLayouts{}.createBindGroupTexSampled(context, sampler, textureView);
     }
 };
 
 
-void WgImageData::update(WgContext& context, const Fill* fill)
+void WgImageData::update(tvg::GpuDevice* context, const Fill* fill)
 {
     // compute gradient data
     WgShaderTypeGradientData gradientData;
     gradientData.update(fill);
     // allocate new texture handle
     auto bytesPerRow = WG_TEXTURE_GRADIENT_SIZE * sizeof(uint32_t);
-    bool texHandleChanged = context.allocateTexture(texture, WG_TEXTURE_GRADIENT_SIZE, 1, WGPUTextureFormat_RGBA8Unorm, gradientData.data, bytesPerRow, bytesPerRow);
+    bool texHandleChanged = context->allocateTexture(texture, WG_TEXTURE_GRADIENT_SIZE, 1, WGPUTextureFormat_RGBA8Unorm, gradientData.data, bytesPerRow, bytesPerRow);
     // update texture view of texture handle was changed
     if (texHandleChanged) {
-        context.releaseTextureView(textureView);
-        textureView = context.createTextureView(texture);
+        context->destroyTexture(textureView);
+        // DawnTexture wraps the view internally
+        textureView = texture;
         // get sampler by spread type
-        WGPUSampler sampler = context.samplerLinearClamp;
-        if (fill->spread() == FillSpread::Reflect) sampler = context.samplerLinearMirror;
-        if (fill->spread() == FillSpread::Repeat) sampler = context.samplerLinearRepeat;
+        tvg::GpuSampler* sampler = static_cast<DawnDevice*>(context)->samplerLinearClamp();
+        if (fill->spread() == FillSpread::Reflect) sampler = static_cast<DawnDevice*>(context)->samplerLinearMirror();
+        if (fill->spread() == FillSpread::Repeat) sampler = static_cast<DawnDevice*>(context)->samplerLinearRepeat();
         // update bind group
-        context.layouts.releaseBindGroup(bindGroup);
-        bindGroup = context.layouts.createBindGroupTexSampled(sampler, textureView);
+        context->destroyBindGroup(bindGroup);
+        bindGroup = WgBindGroupLayouts{}.createBindGroupTexSampled(context, sampler, textureView);
     }
 };
 
 
-void WgImageData::release(WgContext& context)
+void WgImageData::release(tvg::GpuDevice* context)
 {
-    context.layouts.releaseBindGroup(bindGroup);
-    context.releaseTextureView(textureView);
-    context.releaseTexture(texture);
+    context->destroyBindGroup(bindGroup);
+    context->destroyTexture(textureView);
+    context->destroyTexture(texture);
 };
 
 //***********************************************************************
@@ -92,7 +97,7 @@ void WgRenderSettings::bakeSolidColor()
 }
 
 
-void WgRenderSettings::update(TVG_UNUSED WgContext& context, tvg::ColorSpace cs, uint8_t opacity)
+void WgRenderSettings::update(TVG_UNUSED tvg::GpuDevice* context, tvg::ColorSpace cs, uint8_t opacity)
 {
     //TODO: Update separately according to the RenderUpdateFlag
     settings.options.update(cs, opacity * opacityMultiplier);
@@ -100,7 +105,7 @@ void WgRenderSettings::update(TVG_UNUSED WgContext& context, tvg::ColorSpace cs,
     bakeSolidColor();
 }
 
-void WgRenderSettings::update(WgContext& context, const Fill* fill, const Matrix* modelTransform, bool updateColorRamp)
+void WgRenderSettings::update(tvg::GpuDevice* context, const Fill* fill, const Matrix* modelTransform, bool updateColorRamp)
 {
     assert(fill);
     settings.gradient.update(fill, modelTransform);
@@ -115,7 +120,7 @@ void WgRenderSettings::update(WgContext& context, const Fill* fill, const Matrix
 };
 
 
-void WgRenderSettings::update(TVG_UNUSED WgContext& context, const RenderColor& c)
+void WgRenderSettings::update(TVG_UNUSED tvg::GpuDevice* context, const RenderColor& c)
 {
     solidColor.update(c);
     settings.color = solidColor;
@@ -125,7 +130,7 @@ void WgRenderSettings::update(TVG_UNUSED WgContext& context, const RenderColor& 
 };
 
 
-void WgRenderSettings::release(WgContext& context)
+void WgRenderSettings::release(tvg::GpuDevice* context)
 {
     gradientData.release(context);
 };
@@ -134,7 +139,7 @@ void WgRenderSettings::release(WgContext& context)
 // WgRenderDataPaint
 //***********************************************************************
 
-void WgRenderDataPaint::release(WgContext& context)
+void WgRenderDataPaint::release(tvg::GpuDevice* context)
 {
     clips.clear();
 };
@@ -271,7 +276,7 @@ void WgRenderDataShape::releaseMeshes()
 }
 
 
-void WgRenderDataShape::release(WgContext& context)
+void WgRenderDataShape::release(tvg::GpuDevice* context)
 {
     releaseMeshes();
     renderSettingsStroke.release(context);
@@ -283,7 +288,7 @@ void WgRenderDataShape::release(WgContext& context)
 // WgRenderDataShapePool
 //***********************************************************************
 
-WgRenderDataShape* WgRenderDataShapePool::allocate(WgContext& context)
+WgRenderDataShape* WgRenderDataShapePool::allocate(tvg::GpuDevice* context)
 {
     WgRenderDataShape* renderData{};
     if (mPool.count > 0) {
@@ -296,7 +301,7 @@ WgRenderDataShape* WgRenderDataShapePool::allocate(WgContext& context)
 }
 
 
-void WgRenderDataShapePool::free(WgContext& context, WgRenderDataShape* renderData)
+void WgRenderDataShapePool::free(tvg::GpuDevice* context, WgRenderDataShape* renderData)
 {
     renderData->releaseMeshes();
     renderData->clips.clear();
@@ -304,7 +309,7 @@ void WgRenderDataShapePool::free(WgContext& context, WgRenderDataShape* renderDa
 }
 
 
-void WgRenderDataShapePool::release(WgContext& context)
+void WgRenderDataShapePool::release(tvg::GpuDevice* context)
 {
     ARRAY_FOREACH(p, mList) {
         (*p)->release(context);
@@ -323,7 +328,7 @@ void WgRenderDataPicture::updateSurface(const RenderSurface* surface, const Matr
     meshData.imageBox(surface->w, surface->h, transform);
 }
 
-void WgRenderDataPicture::setImage(WGPUTexture texture, WGPUBindGroup bindGroup, const RenderSurface* surface, FilterMethod filter, uint16_t stamp)
+void WgRenderDataPicture::setImage(tvg::GpuTexture* texture, tvg::GpuBindGroup* bindGroup, const RenderSurface* surface, FilterMethod filter, uint16_t stamp)
 {
     imageTexture = texture;
     imageBindGroup = bindGroup;
@@ -332,7 +337,7 @@ void WgRenderDataPicture::setImage(WGPUTexture texture, WGPUBindGroup bindGroup,
     imageStamp = texture ? stamp : 0;
 }
 
-void WgRenderDataPicture::releaseTexture(WgTextureMgr& textures, WgContext& context)
+void WgRenderDataPicture::releaseTexture(WgTextureMgr& textures, tvg::GpuDevice* context)
 {
     if (imageTexture && imageStamp == textures.stamp) textures.release(context, imageSource, imageFilter, imageTexture);
     clearImage();
@@ -347,7 +352,7 @@ void WgRenderDataPicture::clearImage()
     imageStamp = 0;
 }
 
-void WgRenderDataPicture::release(WgContext& context)
+void WgRenderDataPicture::release(tvg::GpuDevice* context)
 {
     renderSettings.release(context);
     clearImage();
@@ -358,7 +363,7 @@ void WgRenderDataPicture::release(WgContext& context)
 // WgRenderDataPicturePool
 //***********************************************************************
 
-WgRenderDataPicture* WgRenderDataPicturePool::allocate(WgContext& context)
+WgRenderDataPicture* WgRenderDataPicturePool::allocate(tvg::GpuDevice* context)
 {
     WgRenderDataPicture* renderData{};
     if (mPool.count > 0) {
@@ -371,14 +376,14 @@ WgRenderDataPicture* WgRenderDataPicturePool::allocate(WgContext& context)
 }
 
 
-void WgRenderDataPicturePool::free(WgContext& context, WgRenderDataPicture* renderData)
+void WgRenderDataPicturePool::free(tvg::GpuDevice* context, WgRenderDataPicture* renderData)
 {
     renderData->clips.clear();
     mPool.push(renderData);
 }
 
 
-void WgRenderDataPicturePool::release(WgContext& context)
+void WgRenderDataPicturePool::release(tvg::GpuDevice* context)
 {
     ARRAY_FOREACH(p, mList) {
         (*p)->release(context);
@@ -392,16 +397,26 @@ void WgRenderDataPicturePool::release(WgContext& context)
 // WgRenderDataEffectParams
 //***********************************************************************
 
-void WgRenderDataEffectParams::update(WgContext& context, WgShaderTypeEffectParams& effectParams)
+void WgRenderDataEffectParams::update(tvg::GpuDevice* context, WgShaderTypeEffectParams& effectParams)
 {
-    if (context.allocateBufferUniform(bufferParams, &effectParams.params, sizeof(effectParams.params))) {
-        context.layouts.releaseBindGroup(bindGroupParams);
-        bindGroupParams = context.layouts.createBindGroupBuffer1Un(bufferParams);
+    auto size = sizeof(effectParams.params);
+    bool bufferChanged;
+    if (!bufferParams) {
+        GpuBufferDesc desc{ .size = size, .usage = GpuBufferUsage::Uniform, .initialData = &effectParams.params };
+        bufferParams = context->createBuffer(desc);
+        bufferChanged = true;
+    } else {
+        context->writeBuffer(bufferParams, 0, &effectParams.params, size);
+        bufferChanged = false;
+    }
+    if (bufferChanged) {
+        context->destroyBindGroup(bindGroupParams);
+        bindGroupParams = WgBindGroupLayouts{}.createBindGroupBuffer1Un(context, bufferParams);
     }
 }
 
 
-void WgRenderDataEffectParams::update(WgContext& context, RenderEffectGaussianBlur* gaussian, const Matrix& transform)
+void WgRenderDataEffectParams::update(tvg::GpuDevice* context, RenderEffectGaussianBlur* gaussian, const Matrix& transform)
 {
     assert(gaussian);
     WgShaderTypeEffectParams effectParams;
@@ -411,7 +426,7 @@ void WgRenderDataEffectParams::update(WgContext& context, RenderEffectGaussianBl
 }
 
 
-void WgRenderDataEffectParams::update(WgContext& context, RenderEffectDropShadow* dropShadow, const Matrix& transform)
+void WgRenderDataEffectParams::update(tvg::GpuDevice* context, RenderEffectDropShadow* dropShadow, const Matrix& transform)
 {
     assert(dropShadow);
     WgShaderTypeEffectParams effectParams;
@@ -422,7 +437,7 @@ void WgRenderDataEffectParams::update(WgContext& context, RenderEffectDropShadow
 }
 
 
-void WgRenderDataEffectParams::update(WgContext& context, RenderEffectFill* fill)
+void WgRenderDataEffectParams::update(tvg::GpuDevice* context, RenderEffectFill* fill)
 {
     assert(fill);
     WgShaderTypeEffectParams effectParams;
@@ -431,7 +446,7 @@ void WgRenderDataEffectParams::update(WgContext& context, RenderEffectFill* fill
 }
 
 
-void WgRenderDataEffectParams::update(WgContext& context, RenderEffectTint* tint)
+void WgRenderDataEffectParams::update(tvg::GpuDevice* context, RenderEffectTint* tint)
 {
     assert(tint);
     WgShaderTypeEffectParams effectParams;
@@ -440,7 +455,7 @@ void WgRenderDataEffectParams::update(WgContext& context, RenderEffectTint* tint
 }
 
 
-void WgRenderDataEffectParams::update(WgContext& context, RenderEffectTritone* tritone)
+void WgRenderDataEffectParams::update(tvg::GpuDevice* context, RenderEffectTritone* tritone)
 {
     assert(tritone);
     WgShaderTypeEffectParams effectParams;
@@ -449,17 +464,17 @@ void WgRenderDataEffectParams::update(WgContext& context, RenderEffectTritone* t
 }
 
 
-void WgRenderDataEffectParams::release(WgContext& context)
+void WgRenderDataEffectParams::release(tvg::GpuDevice* context)
 {
-    context.releaseBuffer(bufferParams);
-    context.layouts.releaseBindGroup(bindGroupParams);
+    context->destroyBuffer(bufferParams);
+    context->destroyBindGroup(bindGroupParams);
 }
 
 //***********************************************************************
 // WgRenderDataColorsPool
 //***********************************************************************
 
-WgRenderDataEffectParams* WgRenderDataEffectParamsPool::allocate(WgContext& context)
+WgRenderDataEffectParams* WgRenderDataEffectParamsPool::allocate(tvg::GpuDevice* context)
 {
     WgRenderDataEffectParams* renderData{};
     if (mPool.count > 0) {
@@ -472,13 +487,13 @@ WgRenderDataEffectParams* WgRenderDataEffectParamsPool::allocate(WgContext& cont
 }
 
 
-void WgRenderDataEffectParamsPool::free(WgContext& context, WgRenderDataEffectParams* renderData)
+void WgRenderDataEffectParamsPool::free(tvg::GpuDevice* context, WgRenderDataEffectParams* renderData)
 {
     if (renderData) mPool.push(renderData);
 }
 
 
-void WgRenderDataEffectParamsPool::release(WgContext& context)
+void WgRenderDataEffectParamsPool::release(tvg::GpuDevice* context)
 {
     ARRAY_FOREACH(p, mList) {
         (*p)->release(context);
@@ -541,10 +556,12 @@ void WgStageBufferGeometry::append(WgRenderDataPicture* renderDataPicture)
 }
 
 
-void WgStageBufferGeometry::release(WgContext& context)
+void WgStageBufferGeometry::release(tvg::GpuDevice* context)
 {
-    context.releaseBuffer(vbuffer_gpu);
-    context.releaseBuffer(ibuffer_gpu);
+    context->destroyBuffer(vbuffer_gpu);
+    vbuffer_gpu = nullptr;
+    context->destroyBuffer(ibuffer_gpu);
+    ibuffer_gpu = nullptr;
 }
 
 
@@ -555,19 +572,30 @@ void WgStageBufferGeometry::clear()
 }
 
 
-void WgStageBufferGeometry::flush(WgContext& context) 
+void WgStageBufferGeometry::flush(tvg::GpuDevice* context) 
 {
-    context.allocateBufferVertex(vbuffer_gpu, (float *)vbuffer.data, vbuffer.count);
-    context.allocateBufferIndex(ibuffer_gpu, (uint32_t *)ibuffer.data, ibuffer.count);
+    if (!vbuffer_gpu) {
+        GpuBufferDesc desc{ .size = (uint64_t)vbuffer.count, .usage = GpuBufferUsage::Vertex, .initialData = (float *)vbuffer.data };
+        vbuffer_gpu = context->createBuffer(desc);
+    } else {
+        context->writeBuffer(vbuffer_gpu, 0, (float *)vbuffer.data, vbuffer.count);
+    }
+    if (!ibuffer_gpu) {
+        GpuBufferDesc desc{ .size = (uint64_t)ibuffer.count, .usage = GpuBufferUsage::Index, .initialData = (uint32_t *)ibuffer.data };
+        ibuffer_gpu = context->createBuffer(desc);
+    } else {
+        context->writeBuffer(ibuffer_gpu, 0, (uint32_t *)ibuffer.data, ibuffer.count);
+    }
 }
 
 //***********************************************************************
 // WgStageBufferSolidColor
 //***********************************************************************
 
-void WgStageBufferSolidColor::release(WgContext& context)
+void WgStageBufferSolidColor::release(tvg::GpuDevice* context)
 {
-    context.releaseBuffer(vbuffer_gpu);
+    context->destroyBuffer(vbuffer_gpu);
+    vbuffer_gpu = nullptr;
 }
 
 
@@ -577,10 +605,17 @@ void WgStageBufferSolidColor::clear()
 }
 
 
-void WgStageBufferSolidColor::flush(WgContext& context)
+void WgStageBufferSolidColor::flush(tvg::GpuDevice* context)
 {
-    if (vbuffer.count > 0)
-        context.allocateBufferVertex(vbuffer_gpu, (float*)vbuffer.data, vbuffer.count * sizeof(WgShaderTypeVec4f));
+    if (vbuffer.count > 0) {
+        auto size = (uint64_t)(vbuffer.count * sizeof(WgShaderTypeVec4f));
+        if (!vbuffer_gpu) {
+            GpuBufferDesc desc{ .size = size, .usage = GpuBufferUsage::Vertex, .initialData = (float*)vbuffer.data };
+            vbuffer_gpu = context->createBuffer(desc);
+        } else {
+            context->writeBuffer(vbuffer_gpu, 0, (float*)vbuffer.data, size);
+        }
+    }
 }
 
 //***********************************************************************

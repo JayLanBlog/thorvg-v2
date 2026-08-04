@@ -28,7 +28,7 @@
 // base class for any renderable objects 
 struct WgRenderTask {
     virtual ~WgRenderTask() {}
-    virtual void run(WgContext& context, WgCompositor& compositor, WGPUCommandEncoder encoder) = 0;
+    virtual void run(GpuDevice* device, WgCompositor& compositor) = 0;
 };
 
 // task for single shape rendering
@@ -40,7 +40,7 @@ struct WgPaintTask: public WgRenderTask {
     WgPaintTask(WgRenderDataPaint* renderData, BlendMethod blendMethod) : 
         renderData(renderData), blendMethod(blendMethod) {}
     // apply shape execution, including custom blending and clipping
-    void run(WgContext& context, WgCompositor& compositor, WGPUCommandEncoder encoder) override;
+    void run(GpuDevice* device, WgCompositor& compositor) override;
 };
 
 // task for scene rendering with blending, composition and effect
@@ -62,11 +62,10 @@ public:
     WgSceneTask(WgRenderTarget* renderTarget, WgCompose* compose, WgSceneTask* parent) :
         parent(parent), renderTarget(renderTarget), compose(compose) {}
     // run all, including all shapes drawing, blending, composition and effect
-    void run(WgContext& context, WgCompositor& compositor, WGPUCommandEncoder encoder) override;
+    void run(GpuDevice* device, WgCompositor& compositor) override;
 private:
-    void runChildren(WgContext& context, WgCompositor& compositor, WGPUCommandEncoder encoder);
-    void runEffect(WgContext& context, WgCompositor& compositor, WGPUCommandEncoder encoder);
+    void runChildren(GpuDevice* device, WgCompositor& compositor);
+    void runEffect(GpuDevice* device, WgCompositor& compositor);
 };
  
  #endif // _TVG_WG_RENDER_TASK_H_
- 

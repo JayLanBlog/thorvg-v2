@@ -1,6 +1,6 @@
 option('engines',
    type: 'array',
-   choices: ['cpu', 'gl', 'wg', 'all'],
+   choices: ['cpu', 'gl', 'wg', 'vk', 'all'],
    value: ['cpu'],
    description: 'Enable Rasterizer Engine in thorvg')
 
@@ -68,3 +68,8 @@ option('extra',
    choices: ['', 'opengl_es', 'lottie_exp', 'openmp'],
    value: ['lottie_exp', 'openmp'],
    description: 'Enable support for extra options')
+
+option('wgpu_native_path',
+   type: 'string',
+   value: '',
+   description: 'Path to wgpu-native SDK (containing include/ and lib/ subdirs). Leave empty for pkg-config search.')

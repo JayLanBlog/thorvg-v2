@@ -1,0 +1,9 @@
+prefix=e:/AI/highperformance/drawengine/thorvg-v2/install
+includedir=${prefix}/include
+libdir=${prefix}/lib
+
+Name: libthorvg
+Description: A Thor library for rendering vector graphics
+Version: 1.0.0
+Libs: -L${libdir} -lthorvg-1
+Cflags: -I${includedir}

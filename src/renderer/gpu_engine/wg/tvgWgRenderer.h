@@ -26,6 +26,7 @@
 #include "tvgRender.h"
 #include "tvgWgRenderTask.h"
 #include "tvgWgTextureMgr.h"
+#include "../dawn/tvgDawnDevice.h"
 
 struct WgRenderer : RenderMethod
 {
@@ -75,7 +76,7 @@ private:
     void releaseSurfaceTexture();
 
     void clearTargets();
-    void surfaceConfigure(WGPUSurface surface, WgContext& context, uint32_t width, uint32_t height, ColorSpace cs);
+    void surfaceConfigure(WGPUSurface surface, tvg::GpuDevice* device, uint32_t width, uint32_t height, ColorSpace cs);
 
     // render tree stacks
     WgRenderTarget mRenderTargetRoot;
@@ -94,7 +95,7 @@ private:
     WgTextureMgr mTextures;
 
     // rendering context
-    WgContext mContext;
+    tvg::DawnDevice* mDevice{};
     WgCompositor mCompositor;
 
     // rendering states
@@ -106,9 +107,9 @@ private:
     Key mDisposeKey{};
 
     // gpu handles
-    WGPUTexture targetTexture{}; // external handle
-    WGPUSurfaceTexture surfaceTexture{};
-    WGPUSurface surface{};  // external handle
+    tvg::GpuTexture* targetTexture{};        // external offscreen texture (via Dawn abstraction)
+    WGPUSurfaceTexture surfaceTexture{};      // external handle, not abstracted
+    WGPUSurface surface{};                    // external handle, not abstracted
 };
 
 #endif /* _TVG_WG_RENDERER_H_ */

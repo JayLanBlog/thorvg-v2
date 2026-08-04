@@ -20,8 +20,9 @@
  * SOFTWARE.
  */
 
-#include "tvgWgCommon.h"
+#include "../dawn/tvgDawnDevice.h"
 #include "tvgWgTessellator.h"
+#include "tvgGpuCommon.h"
 #include "tvgMath.h"
 
 

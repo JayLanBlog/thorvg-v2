@@ -23,121 +23,118 @@
 #ifndef _TVG_WG_PIPELINES_H_
 #define _TVG_WG_PIPELINES_H_
 
-#include "tvgWgCommon.h"
+#include "../dawn/tvgDawnDevice.h"
+#include "../gpu/tvgGpuDevice.h"
+
+namespace tvg {
 
 class WgPipelines {
 private:
-    // shaders helpers
-    WGPUShaderModule shader_stencil{};
-    WGPUShaderModule shader_depth{};
-    // shaders normal blend
-    WGPUShaderModule shader_solid{};
-    WGPUShaderModule shader_radial{};
-    WGPUShaderModule shader_linear{};
-    WGPUShaderModule shader_image{};
-    WGPUShaderModule shader_scene{};
-    // shaders custom blend
-    WGPUShaderModule shader_solid_blend{};
-    WGPUShaderModule shader_radial_blend{};
-    WGPUShaderModule shader_linear_blend{};
-    WGPUShaderModule shader_image_blend{};
-    WGPUShaderModule shader_scene_blend{};
-    // shader scene compose
-    WGPUShaderModule shader_scene_compose{};
-    // shader blit
-    WGPUShaderModule shader_blit{};
-    // shader effects
-    WGPUShaderModule shader_shadow;
-    WGPUShaderModule shader_effects;
+    // vertex shaders
+    GpuShaderModule* shader_stencil_vs{};
+    GpuShaderModule* shader_depth_vs{};
+    GpuShaderModule* shader_solid_vs{};
+    GpuShaderModule* shader_radial_vs{};
+    GpuShaderModule* shader_linear_vs{};
+    GpuShaderModule* shader_image_vs{};
+    GpuShaderModule* shader_scene_vs{};
+    GpuShaderModule* shader_solid_blend_vs{};
+    GpuShaderModule* shader_radial_blend_vs{};
+    GpuShaderModule* shader_linear_blend_vs{};
+    GpuShaderModule* shader_image_blend_vs{};
+    GpuShaderModule* shader_scene_blend_vs{};
+    GpuShaderModule* shader_scene_compose_vs{};
+    GpuShaderModule* shader_blit_vs{};
+    GpuShaderModule* shader_shadow_vs{};
+    GpuShaderModule* shader_effects_vs{};
+    // fragment shaders
+    GpuShaderModule* shader_stencil_fs{};
+    GpuShaderModule* shader_depth_fs{};
+    GpuShaderModule* shader_solid_fs{};
+    GpuShaderModule* shader_radial_fs{};
+    GpuShaderModule* shader_linear_fs{};
+    GpuShaderModule* shader_image_fs{};
+    GpuShaderModule* shader_scene_fs{};
+    GpuShaderModule* shader_solid_blend_fs[18]{};
+    GpuShaderModule* shader_radial_blend_fs[18]{};
+    GpuShaderModule* shader_linear_blend_fs[18]{};
+    GpuShaderModule* shader_image_blend_fs[18]{};
+    GpuShaderModule* shader_scene_blend_fs[18]{};
+    GpuShaderModule* shader_scene_compose_fs[11]{};
+    GpuShaderModule* shader_blit_fs{};
+    GpuShaderModule* shader_blit_fs_unpremultiplied{};
+    GpuShaderModule* shader_shadow_fs{};
+    GpuShaderModule* shader_effects_fs{};
+    GpuShaderModule* shader_effects_fs_gaussian_horz{};
+    GpuShaderModule* shader_effects_fs_fill{};
+    GpuShaderModule* shader_effects_fs_tint{};
+    GpuShaderModule* shader_effects_fs_tritone{};
 
-    // layouts helpers
-    WGPUPipelineLayout layout_stencil{};
-    WGPUPipelineLayout layout_depth{};
-    // layouts normal blend
-    WGPUPipelineLayout layout_solid{};
-    WGPUPipelineLayout layout_gradient{};
-    WGPUPipelineLayout layout_image{};
-    WGPUPipelineLayout layout_scene{};
-    // layouts custom blend
-    WGPUPipelineLayout layout_solid_blend{};
-    WGPUPipelineLayout layout_gradient_blend{};
-    WGPUPipelineLayout layout_image_blend{};
-    WGPUPipelineLayout layout_scene_blend{};
-    // layouts scene compose
-    WGPUPipelineLayout layout_scene_compose{};
-    // layouts blit
-    WGPUPipelineLayout layout_blit{};
-    // layouts effects
-    WGPUPipelineLayout layout_shadow{};
-    WGPUPipelineLayout layout_effects{};
 public:
     // pipelines stencil markup
-    WGPURenderPipeline nonzero{};
-    WGPURenderPipeline evenodd{};
-    WGPURenderPipeline direct{};
+    GpuRenderPipeline* nonzero{};
+    GpuRenderPipeline* evenodd{};
+    GpuRenderPipeline* direct{};
     // pipelines clip path markup
-    WGPURenderPipeline copy_stencil_to_depth{};        // depth 0.50, clear stencil
-    WGPURenderPipeline copy_stencil_to_depth_interm{}; // depth 0.75, clear stencil
-    WGPURenderPipeline copy_depth_to_stencil{}; // depth 0.50 and 0.75, update stencil
-    WGPURenderPipeline merge_depth_stencil{};   // depth 0.75, update stencil
-    WGPURenderPipeline clear_depth{}; // depth 1.00, clear ctencil
+    GpuRenderPipeline* copy_stencil_to_depth{};        // depth 0.50, clear stencil
+    GpuRenderPipeline* copy_stencil_to_depth_interm{}; // depth 0.75, clear stencil
+    GpuRenderPipeline* copy_depth_to_stencil{};        // depth 0.50 and 0.75, update stencil
+    GpuRenderPipeline* merge_depth_stencil{};          // depth 0.75, update stencil
+    GpuRenderPipeline* clear_depth{};                  // depth 1.00, clear stencil
     // pipelines normal blend
-    WGPURenderPipeline solid{};
-    WGPURenderPipeline radial{};
-    WGPURenderPipeline linear{};
-    WGPURenderPipeline solid_conv{};  // convex geometry (no stencil)
-    WGPURenderPipeline radial_conv{}; // convex geometry (no stencil)
-    WGPURenderPipeline linear_conv{}; // convex geometry (no stencil)
-    WGPURenderPipeline image{};
-    WGPURenderPipeline scene{};
+    GpuRenderPipeline* solid{};
+    GpuRenderPipeline* radial{};
+    GpuRenderPipeline* linear{};
+    GpuRenderPipeline* solid_conv{};  // convex geometry (no stencil)
+    GpuRenderPipeline* radial_conv{}; // convex geometry (no stencil)
+    GpuRenderPipeline* linear_conv{}; // convex geometry (no stencil)
+    GpuRenderPipeline* image{};
+    GpuRenderPipeline* scene{};
     // pipelines custom blend
-    WGPURenderPipeline solid_blend[18]{};
-    WGPURenderPipeline radial_blend[18]{};
-    WGPURenderPipeline linear_blend[18]{};
-    WGPURenderPipeline image_blend[18]{};
-    WGPURenderPipeline scene_blend[18]{};
+    GpuRenderPipeline* solid_blend[18]{};
+    GpuRenderPipeline* radial_blend[18]{};
+    GpuRenderPipeline* linear_blend[18]{};
+    GpuRenderPipeline* image_blend[18]{};
+    GpuRenderPipeline* scene_blend[18]{};
     // pipelines compose
-    WGPURenderPipeline scene_compose[11]{};
+    GpuRenderPipeline* scene_compose[11]{};
     // pipeline blit
-    WGPURenderPipeline blit{};
-    WGPURenderPipeline blit_unpremultiplied{};
+    GpuRenderPipeline* blit{};
+    GpuRenderPipeline* blit_unpremultiplied{};
     // effects
-    WGPURenderPipeline gaussian_vert{};
-    WGPURenderPipeline gaussian_horz{};
-    WGPURenderPipeline dropshadow{};
-    WGPURenderPipeline fill_effect{};
-    WGPURenderPipeline tint_effect{};
-    WGPURenderPipeline tritone_effect{};
-private:
-    void releaseGraphicHandles(WgContext& context);
-    WGPUShaderModule createShaderModule(WGPUDevice device, const char* label, const char* code);
-    WGPUPipelineLayout createPipelineLayout(WGPUDevice device, const WGPUBindGroupLayout* bindGroupLayouts, const uint32_t bindGroupLayoutsCount);
-    WGPURenderPipeline createRenderPipeline(
-        WGPUDevice device, const char* pipelineLabel,
-        const WGPUShaderModule shaderModule, const char* vsEntryPoint, const char* fsEntryPoint,
-        const WGPUPipelineLayout pipelineLayout,
-        const WGPUVertexBufferLayout *vertexBufferLayouts, const uint32_t vertexBufferLayoutsCount,
-        const WGPUColorWriteMask writeMask, const WGPUTextureFormat colorTargetFormat, const WGPUBlendState blendState,
-        const WGPUDepthStencilState depthStencilState, const WGPUMultisampleState multisampleState);
-    WGPUComputePipeline createComputePipeline(
-        WGPUDevice device, const char* pipelineLabel,
-        const WGPUShaderModule shaderModule, const char* entryPoint,
-        const WGPUPipelineLayout pipelineLayout);
-    void releaseComputePipeline(WGPUComputePipeline& computePipeline);
-    void releaseRenderPipeline(WGPURenderPipeline& renderPipeline);
-    void releasePipelineLayout(WGPUPipelineLayout& pipelineLayout);
-    void releaseShaderModule(WGPUShaderModule& shaderModule);
+    GpuRenderPipeline* gaussian_vert{};
+    GpuRenderPipeline* gaussian_horz{};
+    GpuRenderPipeline* dropshadow{};
+    GpuRenderPipeline* fill_effect{};
+    GpuRenderPipeline* tint_effect{};
+    GpuRenderPipeline* tritone_effect{};
 
-    WGPUDepthStencilState makeDepthStencilState(
-        const WGPUCompareFunction depthCompare, WGPUOptionalBool depthWriteEnabled,
-        const WGPUCompareFunction stencilFunctionFrnt, const WGPUStencilOperation stencilOperationFrnt);
-    WGPUDepthStencilState makeDepthStencilState(
-        const WGPUCompareFunction depthCompare, WGPUOptionalBool depthWriteEnabled,
-        const WGPUCompareFunction stencilFunctionFrnt, const WGPUStencilOperation stencilOperationFrnt,
-        const WGPUCompareFunction stencilFunctionBack, const WGPUStencilOperation stencilOperationBack);
+private:
+    void releaseGraphicHandles(GpuDevice* device);
+    GpuShaderModule* createShaderModule(GpuDevice* device, const char* label, const char* code,
+                                         GpuShaderStage stage, const char* entryPoint);
+    GpuRenderPipeline* createRenderPipeline(
+        GpuDevice* device, const char* pipelineLabel,
+        GpuShaderModule* vertexShader, GpuShaderModule* fragmentShader,
+        const GpuVertexBufferLayout* vertexBufferLayouts, uint32_t vertexBufferLayoutsCount,
+        GpuColorWriteMask writeMask, GpuTextureFormat colorTargetFormat, GpuBlendState blendState,
+        GpuDepthStencilState depthStencilState, uint32_t sampleCount);
+    GpuComputePipeline* createComputePipeline(
+        GpuDevice* device, const char* pipelineLabel,
+        GpuShaderModule* computeShader);
+
+    GpuDepthStencilState makeDepthStencilState(
+        GpuCompareOp depthCompare, bool depthWriteEnabled,
+        GpuCompareOp stencilFunction, GpuStencilOp stencilOperation);
+    GpuDepthStencilState makeDepthStencilState(
+        GpuCompareOp depthCompare, bool depthWriteEnabled,
+        GpuCompareOp stencilFunctionFrnt, GpuStencilOp stencilOperationFrnt,
+        GpuCompareOp stencilFunctionBack, GpuStencilOp stencilOperationBack);
 public:
-    void initialize(WgContext& context);
-    void release(WgContext& context);
+    void initialize(GpuDevice* device);
+    void release(GpuDevice* device);
 };
+
+} // namespace tvg
 
 #endif // _TVG_WG_PIPELINES_H_

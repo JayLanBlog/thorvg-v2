@@ -27,12 +27,12 @@
 // WgPaintTask
 //***********************************************************************
 
-void WgPaintTask::run(WgContext& context, WgCompositor& compositor, WGPUCommandEncoder encoder)
+void WgPaintTask::run(GpuDevice* device, WgCompositor& compositor)
 {
     if (renderData->type() == tvg::Type::Shape)
-        compositor.renderShape(context, (WgRenderDataShape*)renderData, blendMethod);
+        compositor.renderShape(device, (WgRenderDataShape*)renderData, blendMethod);
     if (renderData->type() == tvg::Type::Picture)
-        compositor.renderImage(context, (WgRenderDataPicture*)renderData, blendMethod);
+        compositor.renderImage(device, (WgRenderDataPicture*)renderData, blendMethod);
     else assert(true);
 }
 
@@ -40,52 +40,52 @@ void WgPaintTask::run(WgContext& context, WgCompositor& compositor, WGPUCommandE
 // WgSceneTask
 //***********************************************************************
 
-void WgSceneTask::run(WgContext& context, WgCompositor& compositor, WGPUCommandEncoder encoder)
+void WgSceneTask::run(GpuDevice* device, WgCompositor& compositor)
 {
     // begin the render pass for the current scene and clear the target content
-    compositor.beginRenderPassMS(encoder, renderTarget, true);
+    compositor.beginRenderPassMS(device, renderTarget, true);
     // run all children (scenes and shapes)
-    runChildren(context, compositor, encoder);
+    runChildren(device, compositor);
     // we must to end current render pass for current scene
-    compositor.endRenderPass();
+    compositor.endRenderPass(device);
     // we must to apply effect for current scene
     if (effect)
-        runEffect(context, compositor, encoder);
+        runEffect(device, compositor);
     // there's no point in continuing if the scene has no destination target (e.g., the root scene)
     if (!renderTargetDst) return;
     // apply scene blending
     if (compose->method == MaskMethod::None) {
-        compositor.beginRenderPassMS(encoder, renderTargetDst, false);
-        compositor.renderScene(context, renderTarget, compose);
+        compositor.beginRenderPassMS(device, renderTargetDst, false);
+        compositor.renderScene(device, renderTarget, compose);
     // apply scene composition (for scenes, that have a handle to mask)
     } else if (renderTargetMsk) {
-        compositor.beginRenderPassMS(encoder, renderTargetDst, false);
-        compositor.composeScene(context, renderTarget, renderTargetMsk, compose);
+        compositor.beginRenderPassMS(device, renderTargetDst, false);
+        compositor.composeScene(device, renderTarget, renderTargetMsk, compose);
     }
 }
 
 
-void WgSceneTask::runChildren(WgContext& context, WgCompositor& compositor, WGPUCommandEncoder encoder)
+void WgSceneTask::runChildren(GpuDevice* device, WgCompositor& compositor)
 {
     ARRAY_FOREACH(task, children) {
         WgRenderTask* renderTask = *task;
         // we need to restore current render pass without clear
-        compositor.beginRenderPassMS(encoder, renderTarget, false);
+        compositor.beginRenderPassMS(device, renderTarget, false);
         // run children (shape or scene)
-        renderTask->run(context, compositor, encoder);
+        renderTask->run(device, compositor);
     }
 }
 
 
-void WgSceneTask::runEffect(WgContext& context, WgCompositor& compositor, WGPUCommandEncoder encoder)
+void WgSceneTask::runEffect(GpuDevice* device, WgCompositor& compositor)
 {
     assert(effect);
     switch (effect->type) {
-        case SceneEffect::GaussianBlur: compositor.gaussianBlur(context, renderTarget, (RenderEffectGaussianBlur*)effect, compose); break;
-        case SceneEffect::DropShadow: compositor.dropShadow(context, renderTarget, (RenderEffectDropShadow*)effect, compose); break;
-        case SceneEffect::Fill: compositor.fillEffect(context, renderTarget, (RenderEffectFill*)effect, compose); break;
-        case SceneEffect::Tint: compositor.tintEffect(context, renderTarget, (RenderEffectTint*)effect, compose); break;
-        case SceneEffect::Tritone : compositor.tritoneEffect(context, renderTarget, (RenderEffectTritone*)effect, compose); break;
+        case SceneEffect::GaussianBlur: compositor.gaussianBlur(device, renderTarget, (RenderEffectGaussianBlur*)effect, compose); break;
+        case SceneEffect::DropShadow: compositor.dropShadow(device, renderTarget, (RenderEffectDropShadow*)effect, compose); break;
+        case SceneEffect::Fill: compositor.fillEffect(device, renderTarget, (RenderEffectFill*)effect, compose); break;
+        case SceneEffect::Tint: compositor.tintEffect(device, renderTarget, (RenderEffectTint*)effect, compose); break;
+        case SceneEffect::Tritone : compositor.tritoneEffect(device, renderTarget, (RenderEffectTritone*)effect, compose); break;
         default: break;
     }
 }

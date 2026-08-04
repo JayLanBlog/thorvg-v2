@@ -26,6 +26,11 @@
 #include "tvgWgRenderTarget.h"
 #include "tvgWgRenderData.h"
 
+namespace tvg {
+struct GpuDevice; struct GpuTexture; struct GpuBuffer; struct GpuBindGroup;
+struct GpuRenderPass; struct GpuRenderPipeline; struct GpuComputePipeline;
+}
+
 struct WgCompose: RenderCompositor
 {
     BlendMethod blend{};
@@ -45,26 +50,25 @@ private:
     WgStageBufferUniform<WgShaderTypePaintSettings> stageBufferPaint;
     WgStageBufferUniform<WgShaderTypeMat4x4fBlock> stageBufferViewMat;
     // global stencil/depth buffer handles
-    WGPUTexture texDepthStencil{};
-    WGPUTextureView texViewDepthStencil{};
-    WGPUTexture texDepthStencilMS{};
-    WGPUTextureView texViewDepthStencilMS{};
+    tvg::GpuTexture* texDepthStencil{};
+    tvg::GpuTexture* texViewDepthStencil{};
+    tvg::GpuTexture* texDepthStencilMS{};
+    tvg::GpuTexture* texViewDepthStencilMS{};
     // global view matrix handles
-    WGPUBuffer bufferViewMat{};
-    WGPUBindGroup bindGroupViewMat{};
+    tvg::GpuBuffer* bufferViewMat{};
+    tvg::GpuBindGroup* bindGroupViewMat{};
     uint32_t viewMatWidth{};
     uint32_t viewMatHeight{};
     // opacity value pool
-    WGPUBuffer bufferOpacities[256]{};
-    WGPUBindGroup bindGroupOpacities[256]{};
+    tvg::GpuBuffer* bufferOpacities[256]{};
+    tvg::GpuBindGroup* bindGroupOpacities[256]{};
     // current render pass handles
-    WGPURenderPassEncoder renderPassEncoder{};
-    WGPUCommandEncoder commandEncoder{};
+    tvg::GpuRenderPass* renderPassEncoder{};
     WgRenderTarget* currentTarget{};
     // intermediate render targets
     WgRenderTarget targetTemp0;
     WgRenderTarget targetTemp1;
-    WGPUBindGroup bindGroupStorageTemp{};
+    tvg::GpuBindGroup* bindGroupStorageTemp{};
     // composition and blend geometries
     WgMeshData meshDataBlit;
     // render target dimensions
@@ -73,73 +77,73 @@ private:
     
     // viewport utilities
     RenderRegion shrinkRenderRegion(const RenderRegion& rect);
-    void copyTexture(const WgRenderTarget* dst, const WgRenderTarget* src);
-    void copyTexture(const WgRenderTarget* dst, const WgRenderTarget* src, const RenderRegion& region);
+    void copyTexture(tvg::GpuDevice* device, const WgRenderTarget* dst, const WgRenderTarget* src);
+    void copyTexture(tvg::GpuDevice* device, const WgRenderTarget* dst, const WgRenderTarget* src, const RenderRegion& region);
 
     // base meshes draw
-    void drawMesh(WgContext& context, WgMeshData* meshData);
-    void drawMeshSolid(WgContext& context, WgMeshData* meshData, uint32_t solidColorInd);
-    void drawMeshImage(WgContext& context, WgMeshData* meshData);
+    void drawMesh(tvg::GpuDevice* device, WgMeshData* meshData);
+    void drawMeshSolid(tvg::GpuDevice* device, WgMeshData* meshData, uint32_t solidColorInd);
+    void drawMeshImage(tvg::GpuDevice* device, WgMeshData* meshData);
 
     // shapes
-    void drawShape(WgContext& context, WgRenderDataShape* renderData);
-    void blendShape(WgContext& context, WgRenderDataShape* renderData, BlendMethod blendMethod);
-    void clipShape(WgContext& context, WgRenderDataShape* renderData);
+    void drawShape(tvg::GpuDevice* device, WgRenderDataShape* renderData);
+    void blendShape(tvg::GpuDevice* device, WgRenderDataShape* renderData, BlendMethod blendMethod);
+    void clipShape(tvg::GpuDevice* device, WgRenderDataShape* renderData);
 
     // strokes
-    void drawStrokes(WgContext& context, WgRenderDataShape* renderData);
-    void blendStrokes(WgContext& context, WgRenderDataShape* renderData, BlendMethod blendMethod);
-    void clipStrokes(WgContext& context, WgRenderDataShape* renderData);
+    void drawStrokes(tvg::GpuDevice* device, WgRenderDataShape* renderData);
+    void blendStrokes(tvg::GpuDevice* device, WgRenderDataShape* renderData, BlendMethod blendMethod);
+    void clipStrokes(tvg::GpuDevice* device, WgRenderDataShape* renderData);
 
     // images
-    void drawImage(WgContext& context, WgRenderDataPicture* renderData);
-    void blendImage(WgContext& context, WgRenderDataPicture* renderData, BlendMethod blendMethod);
-    void clipImage(WgContext& context, WgRenderDataPicture* renderData);
+    void drawImage(tvg::GpuDevice* device, WgRenderDataPicture* renderData);
+    void blendImage(tvg::GpuDevice* device, WgRenderDataPicture* renderData, BlendMethod blendMethod);
+    void clipImage(tvg::GpuDevice* device, WgRenderDataPicture* renderData);
 
     // scenes
-    void drawScene(WgContext& context, WgRenderTarget* scene, WgCompose* compose);
-    void blendScene(WgContext& context, WgRenderTarget* src, WgCompose* compose);
+    void drawScene(tvg::GpuDevice* device, WgRenderTarget* scene, WgCompose* compose);
+    void blendScene(tvg::GpuDevice* device, WgRenderTarget* src, WgCompose* compose);
 
     // the renderer prioritizes clipping with the stroke over the shape's fill
-    void markupClipPath(WgContext& context, WgRenderDataShape* renderData);
-    void renderClipPath(WgContext& context, WgRenderDataPaint* paint);
-    void clearClipPath(WgContext& context, WgRenderDataPaint* paint);
-    void updateViewMat(WgContext& context, uint32_t width, uint32_t height);
+    void markupClipPath(tvg::GpuDevice* device, WgRenderDataShape* renderData);
+    void renderClipPath(tvg::GpuDevice* device, WgRenderDataPaint* paint);
+    void clearClipPath(tvg::GpuDevice* device, WgRenderDataPaint* paint);
+    void updateViewMat(tvg::GpuDevice* device, uint32_t width, uint32_t height);
 public:
-    void initialize(WgContext& context, uint32_t width, uint32_t height);
-    void initPools(WgContext& context);
-    void release(WgContext& context);
-    void releasePools(WgContext& context);
-    void resize(WgContext& context, uint32_t width, uint32_t height);
+    void initialize(tvg::GpuDevice* device, uint32_t width, uint32_t height);
+    void initPools(tvg::GpuDevice* device);
+    void release(tvg::GpuDevice* device);
+    void releasePools(tvg::GpuDevice* device);
+    void resize(tvg::GpuDevice* device, uint32_t width, uint32_t height);
 
     // render passes workflow
-    void beginRenderPassMS(WGPUCommandEncoder encoder, WgRenderTarget* target, bool clear, WGPUColor clearColor = { 0.0, 0.0, 0.0, 0.0 });
-    void beginRenderPass(WGPUCommandEncoder encoder, WgRenderTarget* target);
-    void endRenderPass();
+    void beginRenderPassMS(tvg::GpuDevice* device, WgRenderTarget* target, bool clear, const float clearColor[4] = nullptr);
+    void beginRenderPass(tvg::GpuDevice* device, WgRenderTarget* target);
+    void endRenderPass(tvg::GpuDevice* device);
 
     // stage buffers operations
-    void reset(WgContext& context);
-    void flush(WgContext& context);
+    void reset(tvg::GpuDevice* device);
+    void flush(tvg::GpuDevice* device);
 
     // request shapes for drawing (staging)
     void requestShape(WgRenderDataShape* renderData);
     void requestImage(WgRenderDataPicture* renderData);
 
     // render shapes, images and scenes
-    void renderShape(WgContext& context, WgRenderDataShape* renderData, BlendMethod blendMethod);
-    void renderImage(WgContext& context, WgRenderDataPicture* renderData, BlendMethod blendMethod);
-    void renderScene(WgContext& context, WgRenderTarget* scene, WgCompose* compose);
-    void composeScene(WgContext& context, WgRenderTarget* src, WgRenderTarget* mask, WgCompose* compose);
+    void renderShape(tvg::GpuDevice* device, WgRenderDataShape* renderData, BlendMethod blendMethod);
+    void renderImage(tvg::GpuDevice* device, WgRenderDataPicture* renderData, BlendMethod blendMethod);
+    void renderScene(tvg::GpuDevice* device, WgRenderTarget* scene, WgCompose* compose);
+    void composeScene(tvg::GpuDevice* device, WgRenderTarget* src, WgRenderTarget* mask, WgCompose* compose);
 
     // blit render target to texture view (f.e. screen buffer)
-    void blit(WgContext& context, WGPUCommandEncoder encoder, WgRenderTarget* src, WGPUTextureView dstView, bool premultiplied);
+    void blit(tvg::GpuDevice* device, WgRenderTarget* src, tvg::GpuTexture* dstView, bool premultiplied);
 
     // effects
-    bool gaussianBlur(WgContext& context, WgRenderTarget* dst, const RenderEffectGaussianBlur* params, const WgCompose* compose);
-    bool dropShadow(WgContext& context, WgRenderTarget* dst, const RenderEffectDropShadow* params, const WgCompose* compose);
-    bool fillEffect(WgContext& context, WgRenderTarget* dst, const RenderEffectFill* params, const WgCompose* compose);
-    bool tintEffect(WgContext& context, WgRenderTarget* dst, const RenderEffectTint* params, const WgCompose* compose);
-    bool tritoneEffect(WgContext& context, WgRenderTarget* dst, const RenderEffectTritone* params, const WgCompose* compose);
+    bool gaussianBlur(tvg::GpuDevice* device, WgRenderTarget* dst, const RenderEffectGaussianBlur* params, const WgCompose* compose);
+    bool dropShadow(tvg::GpuDevice* device, WgRenderTarget* dst, const RenderEffectDropShadow* params, const WgCompose* compose);
+    bool fillEffect(tvg::GpuDevice* device, WgRenderTarget* dst, const RenderEffectFill* params, const WgCompose* compose);
+    bool tintEffect(tvg::GpuDevice* device, WgRenderTarget* dst, const RenderEffectTint* params, const WgCompose* compose);
+    bool tritoneEffect(tvg::GpuDevice* device, WgRenderTarget* dst, const RenderEffectTritone* params, const WgCompose* compose);
 };
 
 #endif // _TVG_WG_COMPOSITOR_H_

@@ -22,211 +22,145 @@
 
 #include "tvgWgBindGroups.h"
 
-WGPUBindGroup WgBindGroupLayouts::createBindGroupTexSampled(WGPUSampler sampler, WGPUTextureView texView)
+namespace tvg {
+
+GpuBindGroup* WgBindGroupLayouts::createBindGroupTexSampled(GpuDevice* device, GpuSampler* sampler, GpuTexture* texture)
 {
-    const WGPUBindGroupEntry bindGroupEntrys[] = {
-        { .binding = 0, .sampler = sampler },
-        { .binding = 1, .textureView = texView }
+    const GpuBindGroupEntry entries[] = {
+        { .binding = 0, .type = GpuBindingType::Sampler, .sampler = sampler },
+        { .binding = 1, .type = GpuBindingType::SampledTexture, .texture = texture }
     };
-    const WGPUBindGroupDescriptor bindGroupDesc { .layout = layoutTexSampled, .entryCount = 2, .entries = bindGroupEntrys };
-    return wgpuDeviceCreateBindGroup(device, &bindGroupDesc);
+    const GpuBindGroupDesc desc { .entryCount = 2, .entries = entries };
+    return device->createBindGroup(desc);
 }
 
 
-WGPUBindGroup WgBindGroupLayouts::createBindGroupTexSampledBuff1Un(WGPUSampler sampler, WGPUTextureView texView, WGPUBuffer buff)
+GpuBindGroup* WgBindGroupLayouts::createBindGroupTexSampledBuff1Un(GpuDevice* device, GpuSampler* sampler, GpuTexture* texture, GpuBuffer* buff)
 {
-    const WGPUBindGroupEntry bindGroupEntrys[] = {
-        { .binding = 0, .sampler = sampler },
-        { .binding = 1, .textureView = texView },
-        { .binding = 2, .buffer = buff, .size = wgpuBufferGetSize(buff) }
+    const GpuBindGroupEntry entries[] = {
+        { .binding = 0, .type = GpuBindingType::Sampler, .sampler = sampler },
+        { .binding = 1, .type = GpuBindingType::SampledTexture, .texture = texture },
+        { .binding = 2, .type = GpuBindingType::UniformBuffer, .buffer = buff, .bufferOffset = 0, .bufferSize = static_cast<DawnBuffer*>(buff)->size }
     };
-    const WGPUBindGroupDescriptor bindGroupDesc { .layout = layoutTexSampledBuff1Un, .entryCount = 3, .entries = bindGroupEntrys };
-    return wgpuDeviceCreateBindGroup(device, &bindGroupDesc);
+    const GpuBindGroupDesc desc { .entryCount = 3, .entries = entries };
+    return device->createBindGroup(desc);
 }
 
 
-WGPUBindGroup WgBindGroupLayouts::createBindGroupTexSampledBuff2Un(WGPUSampler sampler, WGPUTextureView texView, WGPUBuffer buff0, WGPUBuffer buff1)
+GpuBindGroup* WgBindGroupLayouts::createBindGroupTexSampledBuff2Un(GpuDevice* device, GpuSampler* sampler, GpuTexture* texture, GpuBuffer* buff0, GpuBuffer* buff1)
 {
-    const WGPUBindGroupEntry bindGroupEntrys[] = {
-        { .binding = 0, .sampler = sampler },
-        { .binding = 1, .textureView = texView },
-        { .binding = 2, .buffer = buff0, .size = wgpuBufferGetSize(buff0) },
-        { .binding = 3, .buffer = buff1, .size = wgpuBufferGetSize(buff1) }
+    const GpuBindGroupEntry entries[] = {
+        { .binding = 0, .type = GpuBindingType::Sampler, .sampler = sampler },
+        { .binding = 1, .type = GpuBindingType::SampledTexture, .texture = texture },
+        { .binding = 2, .type = GpuBindingType::UniformBuffer, .buffer = buff0, .bufferOffset = 0, .bufferSize = static_cast<DawnBuffer*>(buff0)->size },
+        { .binding = 3, .type = GpuBindingType::UniformBuffer, .buffer = buff1, .bufferOffset = 0, .bufferSize = static_cast<DawnBuffer*>(buff1)->size }
     };
-    const WGPUBindGroupDescriptor bindGroupDesc { .layout = layoutTexSampledBuff2Un, .entryCount = 4, .entries = bindGroupEntrys };
-    return wgpuDeviceCreateBindGroup(device, &bindGroupDesc);
+    const GpuBindGroupDesc desc { .entryCount = 4, .entries = entries };
+    return device->createBindGroup(desc);
 }
 
 
-WGPUBindGroup WgBindGroupLayouts::createBindGroupStrorage1WO(WGPUTextureView texView)
+GpuBindGroup* WgBindGroupLayouts::createBindGroupStrorage1WO(GpuDevice* device, GpuTexture* texture)
 {
-    const WGPUBindGroupEntry bindGroupEntrys[] = {
-        { .binding = 0, .textureView = texView }
+    const GpuBindGroupEntry entries[] = {
+        { .binding = 0, .type = GpuBindingType::StorageTexture, .texture = texture }
     };
-    const WGPUBindGroupDescriptor bindGroupDesc { .layout = layoutTexStrorage1WO, .entryCount = 1, .entries = bindGroupEntrys };
-    return wgpuDeviceCreateBindGroup(device, &bindGroupDesc);
+    const GpuBindGroupDesc desc { .entryCount = 1, .entries = entries };
+    return device->createBindGroup(desc);
 }
 
 
-WGPUBindGroup WgBindGroupLayouts::createBindGroupStrorage1RO(WGPUTextureView texView)
+GpuBindGroup* WgBindGroupLayouts::createBindGroupStrorage1RO(GpuDevice* device, GpuTexture* texture)
 {
-    const WGPUBindGroupEntry bindGroupEntrys[] = {
-        { .binding = 0, .textureView = texView }
+    const GpuBindGroupEntry entries[] = {
+        { .binding = 0, .type = GpuBindingType::SampledTexture, .texture = texture }
     };
-    const WGPUBindGroupDescriptor bindGroupDesc { .layout = layoutTexStrorage1RO, .entryCount = 1, .entries = bindGroupEntrys };
-    return wgpuDeviceCreateBindGroup(device, &bindGroupDesc);
+    const GpuBindGroupDesc desc { .entryCount = 1, .entries = entries };
+    return device->createBindGroup(desc);
 }
 
 
-WGPUBindGroup WgBindGroupLayouts::createBindGroupStrorage2RO(WGPUTextureView texView0, WGPUTextureView texView1)
+GpuBindGroup* WgBindGroupLayouts::createBindGroupStrorage2RO(GpuDevice* device, GpuTexture* texture0, GpuTexture* texture1)
 {
-    const WGPUBindGroupEntry bindGroupEntrys[] = {
-        { .binding = 0, .textureView = texView0 },
-        { .binding = 1, .textureView = texView1 }
+    const GpuBindGroupEntry entries[] = {
+        { .binding = 0, .type = GpuBindingType::SampledTexture, .texture = texture0 },
+        { .binding = 1, .type = GpuBindingType::SampledTexture, .texture = texture1 }
     };
-    const WGPUBindGroupDescriptor bindGroupDesc { .layout = layoutTexStrorage2RO, .entryCount = 2, .entries = bindGroupEntrys };
-    return wgpuDeviceCreateBindGroup(device, &bindGroupDesc);
+    const GpuBindGroupDesc desc { .entryCount = 2, .entries = entries };
+    return device->createBindGroup(desc);
 }
 
 
-WGPUBindGroup WgBindGroupLayouts::createBindGroupStrorage3RO(WGPUTextureView texView0, WGPUTextureView texView1, WGPUTextureView texView2)
+GpuBindGroup* WgBindGroupLayouts::createBindGroupStrorage3RO(GpuDevice* device, GpuTexture* texture0, GpuTexture* texture1, GpuTexture* texture2)
 {
-    const WGPUBindGroupEntry bindGroupEntrys[] = {
-        { .binding = 0, .textureView = texView0 },
-        { .binding = 1, .textureView = texView1 },
-        { .binding = 2, .textureView = texView2 }
+    const GpuBindGroupEntry entries[] = {
+        { .binding = 0, .type = GpuBindingType::SampledTexture, .texture = texture0 },
+        { .binding = 1, .type = GpuBindingType::SampledTexture, .texture = texture1 },
+        { .binding = 2, .type = GpuBindingType::SampledTexture, .texture = texture2 }
     };
-    const WGPUBindGroupDescriptor bindGroupDesc { .layout = layoutTexStrorage3RO, .entryCount = 3, .entries = bindGroupEntrys };
-    return wgpuDeviceCreateBindGroup(device, &bindGroupDesc);
+    const GpuBindGroupDesc desc { .entryCount = 3, .entries = entries };
+    return device->createBindGroup(desc);
 }
 
 
-WGPUBindGroup WgBindGroupLayouts::createBindGroupBuffer1Un(WGPUBuffer buff)
+GpuBindGroup* WgBindGroupLayouts::createBindGroupBuffer1Un(GpuDevice* device, GpuBuffer* buff)
 {
-    return createBindGroupBuffer1Un(buff, 0, wgpuBufferGetSize(buff));
+    return createBindGroupBuffer1Un(device, buff, 0, static_cast<DawnBuffer*>(buff)->size);
 }
 
 
-WGPUBindGroup WgBindGroupLayouts::createBindGroupBuffer1Un(WGPUBuffer buff, uint64_t offset, uint64_t size)
+GpuBindGroup* WgBindGroupLayouts::createBindGroupBuffer1Un(GpuDevice* device, GpuBuffer* buff, uint64_t offset, uint64_t size)
 {
-    const WGPUBindGroupEntry bindGroupEntrys[] = {
-        { .binding = 0, .buffer = buff, .offset = offset, .size = size }
+    const GpuBindGroupEntry entries[] = {
+        { .binding = 0, .type = GpuBindingType::UniformBuffer, .buffer = buff, .bufferOffset = offset, .bufferSize = size }
     };
-    const WGPUBindGroupDescriptor bindGroupDesc { .layout = layoutBuffer1Un, .entryCount = 1, .entries = bindGroupEntrys };
-    return wgpuDeviceCreateBindGroup(device, &bindGroupDesc);
+    const GpuBindGroupDesc desc { .entryCount = 1, .entries = entries };
+    return device->createBindGroup(desc);
 }
 
 
-WGPUBindGroup WgBindGroupLayouts::createBindGroupBuffer2Un(WGPUBuffer buff0, WGPUBuffer buff1)
+GpuBindGroup* WgBindGroupLayouts::createBindGroupBuffer2Un(GpuDevice* device, GpuBuffer* buff0, GpuBuffer* buff1)
 {
-    const WGPUBindGroupEntry bindGroupEntrys[] = {
-        { .binding = 0, .buffer = buff0, .size = wgpuBufferGetSize(buff0) },
-        { .binding = 1, .buffer = buff1, .size = wgpuBufferGetSize(buff1) }
+    const GpuBindGroupEntry entries[] = {
+        { .binding = 0, .type = GpuBindingType::UniformBuffer, .buffer = buff0, .bufferOffset = 0, .bufferSize = static_cast<DawnBuffer*>(buff0)->size },
+        { .binding = 1, .type = GpuBindingType::UniformBuffer, .buffer = buff1, .bufferOffset = 0, .bufferSize = static_cast<DawnBuffer*>(buff1)->size }
     };
-    const WGPUBindGroupDescriptor bindGroupDesc { .layout = layoutBuffer2Un, .entryCount = 2, .entries = bindGroupEntrys };
-    return wgpuDeviceCreateBindGroup(device, &bindGroupDesc);
+    const GpuBindGroupDesc desc { .entryCount = 2, .entries = entries };
+    return device->createBindGroup(desc);
 }
 
 
-WGPUBindGroup WgBindGroupLayouts::createBindGroupBuffer3Un(WGPUBuffer buff0, WGPUBuffer buff1, WGPUBuffer buff2)
+GpuBindGroup* WgBindGroupLayouts::createBindGroupBuffer3Un(GpuDevice* device, GpuBuffer* buff0, GpuBuffer* buff1, GpuBuffer* buff2)
 {
-    const WGPUBindGroupEntry bindGroupEntrys[] = {
-        { .binding = 0, .buffer = buff0, .size = wgpuBufferGetSize(buff0) },
-        { .binding = 1, .buffer = buff1, .size = wgpuBufferGetSize(buff1) },
-        { .binding = 2, .buffer = buff2, .size = wgpuBufferGetSize(buff2) }
+    const GpuBindGroupEntry entries[] = {
+        { .binding = 0, .type = GpuBindingType::UniformBuffer, .buffer = buff0, .bufferOffset = 0, .bufferSize = static_cast<DawnBuffer*>(buff0)->size },
+        { .binding = 1, .type = GpuBindingType::UniformBuffer, .buffer = buff1, .bufferOffset = 0, .bufferSize = static_cast<DawnBuffer*>(buff1)->size },
+        { .binding = 2, .type = GpuBindingType::UniformBuffer, .buffer = buff2, .bufferOffset = 0, .bufferSize = static_cast<DawnBuffer*>(buff2)->size }
     };
-    const WGPUBindGroupDescriptor bindGroupDesc { .layout = layoutBuffer3Un, .entryCount = 3, .entries = bindGroupEntrys };
-    return wgpuDeviceCreateBindGroup(device, &bindGroupDesc);
+    const GpuBindGroupDesc desc { .entryCount = 3, .entries = entries };
+    return device->createBindGroup(desc);
 }
 
 
-void WgBindGroupLayouts::releaseBindGroup(WGPUBindGroup& bindGroup)
+void WgBindGroupLayouts::releaseBindGroup(GpuDevice* device, GpuBindGroup*& bindGroup)
 {
-    if (bindGroup) wgpuBindGroupRelease(bindGroup);
-    bindGroup = nullptr;
+    if (bindGroup) {
+        device->destroyBindGroup(bindGroup);
+        bindGroup = nullptr;
+    }
 }
 
 
-void WgBindGroupLayouts::releaseBindGroupLayout(WGPUBindGroupLayout& bindGroupLayout)
+void WgBindGroupLayouts::initialize(GpuDevice* device)
 {
-    if (bindGroupLayout) wgpuBindGroupLayoutRelease(bindGroupLayout);
-    bindGroupLayout = nullptr;
+    // BindGroup layouts are now managed internally by DawnDevice.
+    // No explicit layout creation needed here.
 }
 
 
-void WgBindGroupLayouts::initialize(WGPUDevice device)
+void WgBindGroupLayouts::release(GpuDevice* device)
 {
-    // store device handle
-    this->device = device;
-
-    // common bind group settings
-    const WGPUShaderStage visibility_vert = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment | WGPUShaderStage_Compute;
-    const WGPUShaderStage visibility_frag = WGPUShaderStage_Fragment | WGPUShaderStage_Compute;
-    const WGPUSamplerBindingLayout sampler = { .type = WGPUSamplerBindingType_Filtering };
-    const WGPUTextureBindingLayout texture = { .sampleType = WGPUTextureSampleType_Float, .viewDimension = WGPUTextureViewDimension_2D };
-    const WGPUStorageTextureBindingLayout storageTextureWO { .access = WGPUStorageTextureAccess_WriteOnly, .format = WGPUTextureFormat_RGBA8Unorm, .viewDimension = WGPUTextureViewDimension_2D };
-    const WGPUBufferBindingLayout bufferUniform { .type = WGPUBufferBindingType_Uniform };
-
-    // bind group layout tex sampled with buffer uniforms
-    const WGPUBindGroupLayoutEntry entriesTexSampledBufferUniforms[] {
-        { .binding = 0, .visibility = visibility_frag, .sampler = sampler },
-        { .binding = 1, .visibility = visibility_frag, .texture = texture },
-        { .binding = 2, .visibility = visibility_vert, .buffer = bufferUniform },
-        { .binding = 3, .visibility = visibility_vert, .buffer = bufferUniform }
-    };
-    const WGPUBindGroupLayoutDescriptor layoutDescTexSambled        { .entryCount = 2, .entries = entriesTexSampledBufferUniforms };
-    const WGPUBindGroupLayoutDescriptor layoutDescTexSampledBuff1Un { .entryCount = 3, .entries = entriesTexSampledBufferUniforms };
-    const WGPUBindGroupLayoutDescriptor layoutDescTexSampledBuff2Un { .entryCount = 4, .entries = entriesTexSampledBufferUniforms };
-    layoutTexSampled        = wgpuDeviceCreateBindGroupLayout(device, &layoutDescTexSambled);
-    layoutTexSampledBuff1Un = wgpuDeviceCreateBindGroupLayout(device, &layoutDescTexSampledBuff1Un);
-    layoutTexSampledBuff2Un = wgpuDeviceCreateBindGroupLayout(device, &layoutDescTexSampledBuff2Un);
-
-    // bind group layout tex storages WO
-    const WGPUBindGroupLayoutEntry entriesTexStoragesWO[] {
-        { .binding = 0, .visibility = visibility_frag, .storageTexture = storageTextureWO }
-    };
-    const WGPUBindGroupLayoutDescriptor layoutDescTexStrorage1WO { .entryCount = 1, .entries = entriesTexStoragesWO };
-    layoutTexStrorage1WO = wgpuDeviceCreateBindGroupLayout(device, &layoutDescTexStrorage1WO);
-
-    // bind group layout tex storages RO
-    const WGPUBindGroupLayoutEntry entriesTexStoragesRO[] {
-        { .binding = 0, .visibility = visibility_frag, .texture = texture },
-        { .binding = 1, .visibility = visibility_frag, .texture = texture },
-        { .binding = 2, .visibility = visibility_frag, .texture = texture }
-    };
-    const WGPUBindGroupLayoutDescriptor layoutDescTexStorages1RO { .entryCount = 1, .entries = entriesTexStoragesRO };
-    const WGPUBindGroupLayoutDescriptor layoutDescTexStorages2RO { .entryCount = 2, .entries = entriesTexStoragesRO };
-    const WGPUBindGroupLayoutDescriptor layoutDescTexStorages3RO { .entryCount = 3, .entries = entriesTexStoragesRO };
-    layoutTexStrorage1RO = wgpuDeviceCreateBindGroupLayout(device, &layoutDescTexStorages1RO);
-    layoutTexStrorage2RO = wgpuDeviceCreateBindGroupLayout(device, &layoutDescTexStorages2RO);
-    layoutTexStrorage3RO = wgpuDeviceCreateBindGroupLayout(device, &layoutDescTexStorages3RO);
-
-    // bind group layout buffer uniforms
-    const WGPUBindGroupLayoutEntry entriesBufferUniform[] {
-        { .binding = 0, .visibility = visibility_vert, .buffer = bufferUniform },
-        { .binding = 1, .visibility = visibility_vert, .buffer = bufferUniform },
-        { .binding = 2, .visibility = visibility_vert, .buffer = bufferUniform }
-    };
-    const WGPUBindGroupLayoutDescriptor layoutDescBufferUniforms1Un { .entryCount = 1, .entries = entriesBufferUniform };
-    const WGPUBindGroupLayoutDescriptor layoutDescBufferUniforms2Un { .entryCount = 2, .entries = entriesBufferUniform };
-    const WGPUBindGroupLayoutDescriptor layoutDescBufferUniforms3Un { .entryCount = 3, .entries = entriesBufferUniform };
-    layoutBuffer1Un = wgpuDeviceCreateBindGroupLayout(device, &layoutDescBufferUniforms1Un);
-    layoutBuffer2Un = wgpuDeviceCreateBindGroupLayout(device, &layoutDescBufferUniforms2Un);
-    layoutBuffer3Un = wgpuDeviceCreateBindGroupLayout(device, &layoutDescBufferUniforms3Un);
+    // BindGroup layouts are managed by DawnDevice and released when the device is destroyed.
 }
 
-
-void WgBindGroupLayouts::release()
-{
-    releaseBindGroupLayout(layoutBuffer3Un);
-    releaseBindGroupLayout(layoutBuffer2Un);
-    releaseBindGroupLayout(layoutBuffer1Un);
-    releaseBindGroupLayout(layoutTexStrorage3RO);
-    releaseBindGroupLayout(layoutTexStrorage2RO);
-    releaseBindGroupLayout(layoutTexStrorage1RO);
-    releaseBindGroupLayout(layoutTexStrorage1WO);
-    releaseBindGroupLayout(layoutTexSampledBuff1Un);
-    releaseBindGroupLayout(layoutTexSampledBuff2Un);
-    releaseBindGroupLayout(layoutTexSampled);
-    device = nullptr;
-}
+} // namespace tvg

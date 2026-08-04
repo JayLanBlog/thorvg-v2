@@ -1,6 +1,6 @@
 project('thorvg',
         'cpp',
-        default_options : ['buildtype=debugoptimized', 'b_sanitize=none', 'werror=false', 'optimization=3', 'cpp_std=c++14'],
+        default_options : ['buildtype=debugoptimized', 'b_sanitize=none', 'werror=false', 'optimization=3', 'cpp_std=c++20'],
         version : '1.0.0',
         license : 'MIT')
 
@@ -39,6 +39,12 @@ wg_engine = false
 if all_engines or get_option('engines').contains('wg')
     wg_engine = true
     config_h.set10('THORVG_WG_ENGINE_SUPPORT', true)
+endif
+
+vk_engine = false
+if all_engines or get_option('engines').contains('vk')
+    vk_engine = true
+    config_h.set10('THORVG_VK_ENGINE_SUPPORT', true)
 endif
 
 # Partial Rendering

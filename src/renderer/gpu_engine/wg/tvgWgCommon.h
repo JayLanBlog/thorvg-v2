@@ -38,7 +38,7 @@ struct WgContext {
     WGPUSampler samplerLinearRepeat;
     WGPUSampler samplerLinearMirror;
     WGPUSampler samplerLinearClamp;
-    WgBindGroupLayouts layouts;
+    tvg::WgBindGroupLayouts layouts;
 
     void initialize(const WgCanvas::Context& ctx);
     void release();

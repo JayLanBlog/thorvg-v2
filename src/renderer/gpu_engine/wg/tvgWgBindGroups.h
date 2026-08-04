@@ -23,40 +23,31 @@
 #ifndef _TVG_WG_BIND_GROUPS_H_
 #define _TVG_WG_BIND_GROUPS_H_
 
-#include <webgpu/webgpu.h>
+#include "../dawn/tvgDawnDevice.h"
+
+namespace tvg {
 
 struct WgBindGroupLayouts
 {
-    WGPUDevice device{};
-    WGPUBindGroupLayout layoutTexSampled{};
-    WGPUBindGroupLayout layoutTexSampledBuff1Un{};
-    WGPUBindGroupLayout layoutTexSampledBuff2Un{};
-    WGPUBindGroupLayout layoutTexStrorage1WO{};
-    WGPUBindGroupLayout layoutTexStrorage1RO{};
-    WGPUBindGroupLayout layoutTexStrorage2RO{};
-    WGPUBindGroupLayout layoutTexStrorage3RO{};
-    WGPUBindGroupLayout layoutBuffer1Un{};
-    WGPUBindGroupLayout layoutBuffer2Un{};
-    WGPUBindGroupLayout layoutBuffer3Un{};
-
-    WGPUBindGroup createBindGroupTexSampled(WGPUSampler sampler, WGPUTextureView texView);
-    WGPUBindGroup createBindGroupTexSampledBuff1Un(WGPUSampler sampler, WGPUTextureView texView, WGPUBuffer buff);
-    WGPUBindGroup createBindGroupTexSampledBuff2Un(WGPUSampler sampler, WGPUTextureView texView, WGPUBuffer buff0, WGPUBuffer buff1);
-    WGPUBindGroup createBindGroupStrorage1WO(WGPUTextureView texView);
+    GpuBindGroup* createBindGroupTexSampled(GpuDevice* device, GpuSampler* sampler, GpuTexture* texture);
+    GpuBindGroup* createBindGroupTexSampledBuff1Un(GpuDevice* device, GpuSampler* sampler, GpuTexture* texture, GpuBuffer* buff);
+    GpuBindGroup* createBindGroupTexSampledBuff2Un(GpuDevice* device, GpuSampler* sampler, GpuTexture* texture, GpuBuffer* buff0, GpuBuffer* buff1);
+    GpuBindGroup* createBindGroupStrorage1WO(GpuDevice* device, GpuTexture* texture);
     // for read-only access in compute shaders, use texture_2d<f32> instead of texture_storage_2d<rgba8unorm, read>
-    WGPUBindGroup createBindGroupStrorage1RO(WGPUTextureView texView);
-    WGPUBindGroup createBindGroupStrorage2RO(WGPUTextureView texView0, WGPUTextureView texView1);
-    WGPUBindGroup createBindGroupStrorage3RO(WGPUTextureView texView0, WGPUTextureView texView1, WGPUTextureView texView2);
-    WGPUBindGroup createBindGroupBuffer1Un(WGPUBuffer buff);
-    WGPUBindGroup createBindGroupBuffer1Un(WGPUBuffer buff, uint64_t offset, uint64_t size);
-    WGPUBindGroup createBindGroupBuffer2Un(WGPUBuffer buff0, WGPUBuffer buff1);
-    WGPUBindGroup createBindGroupBuffer3Un(WGPUBuffer buff0, WGPUBuffer buff1, WGPUBuffer buff2);
+    GpuBindGroup* createBindGroupStrorage1RO(GpuDevice* device, GpuTexture* texture);
+    GpuBindGroup* createBindGroupStrorage2RO(GpuDevice* device, GpuTexture* texture0, GpuTexture* texture1);
+    GpuBindGroup* createBindGroupStrorage3RO(GpuDevice* device, GpuTexture* texture0, GpuTexture* texture1, GpuTexture* texture2);
+    GpuBindGroup* createBindGroupBuffer1Un(GpuDevice* device, GpuBuffer* buff);
+    GpuBindGroup* createBindGroupBuffer1Un(GpuDevice* device, GpuBuffer* buff, uint64_t offset, uint64_t size);
+    GpuBindGroup* createBindGroupBuffer2Un(GpuDevice* device, GpuBuffer* buff0, GpuBuffer* buff1);
+    GpuBindGroup* createBindGroupBuffer3Un(GpuDevice* device, GpuBuffer* buff0, GpuBuffer* buff1, GpuBuffer* buff2);
 
-    void releaseBindGroup(WGPUBindGroup& bindGroup);
-    void releaseBindGroupLayout(WGPUBindGroupLayout& bindGroupLayout);
+    void releaseBindGroup(GpuDevice* device, GpuBindGroup*& bindGroup);
 
-    void initialize(WGPUDevice device);
-    void release();
+    void initialize(GpuDevice* device);
+    void release(GpuDevice* device);
 };
+
+} // namespace tvg
 
 #endif // _TVG_WG_BIND_GROUPS_H_

@@ -26,17 +26,19 @@
 #include "tvgWgPipelines.h"
 #include "tvgWgGeometry.h"
 #include "tvgWgShaderTypes.h"
+#include "tvgWgBindGroups.h"
+#include "../dawn/tvgDawnDevice.h"
 
 struct WgTextureMgr;
 
 struct WgImageData {
-    WGPUTexture texture{};
-    WGPUTextureView textureView{};
-    WGPUBindGroup bindGroup{};
+    tvg::GpuTexture* texture{};
+    tvg::GpuTexture* textureView{};
+    tvg::GpuBindGroup* bindGroup{};
 
-    void update(WgContext& context, const RenderSurface* surface, FilterMethod filter);
-    void update(WgContext& context, const Fill* fill);
-    void release(WgContext& context);
+    void update(tvg::GpuDevice* device, const RenderSurface* surface, FilterMethod filter);
+    void update(tvg::GpuDevice* device, const Fill* fill);
+    void release(tvg::GpuDevice* device);
 };
 
 enum class WgRenderSettingsType { None = 0, Solid = 1, Linear = 2, Radial = 3 };
@@ -57,10 +59,10 @@ struct WgRenderSettings
     bool skip{};
 
     void bakeSolidColor();
-    void update(WgContext& context, tvg::ColorSpace cs, uint8_t opacity);
-    void update(WgContext& context, const Fill* fill, const Matrix* modelTransform, bool updateColorRamp);
-    void update(WgContext& context, const RenderColor& c);
-    void release(WgContext& context);
+    void update(tvg::GpuDevice* device, tvg::ColorSpace cs, uint8_t opacity);
+    void update(tvg::GpuDevice* device, const Fill* fill, const Matrix* modelTransform, bool updateColorRamp);
+    void update(tvg::GpuDevice* device, const RenderColor& c);
+    void release(tvg::GpuDevice* device);
 };
 
 struct WgRenderDataPaint
@@ -71,7 +73,7 @@ struct WgRenderDataPaint
     Matrix transform;
 
     virtual ~WgRenderDataPaint() {};
-    virtual void release(WgContext& context);
+    virtual void release(tvg::GpuDevice* device);
     virtual Type type() { return Type::Undefined; };
 
     void updateClips(const Array<RenderData>& clips);
@@ -97,7 +99,7 @@ struct WgRenderDataShape: public WgRenderDataPaint
     void updateVisibility(const RenderShape& rshape, uint8_t opacity);
     void updateMeshes(const RenderShape& rshape, RenderUpdateFlag flag, const Matrix& matrix);
     void releaseMeshes();
-    void release(WgContext& context) override;
+    void release(tvg::GpuDevice* device) override;
     Type type() override { return Type::Shape; };
 };
 
@@ -106,26 +108,26 @@ private:
     Array<WgRenderDataShape*> mPool;
     Array<WgRenderDataShape*> mList;
 public:
-    WgRenderDataShape* allocate(WgContext& context);
-    void free(WgContext& context, WgRenderDataShape* renderData);
-    void release(WgContext& context);
+    WgRenderDataShape* allocate(tvg::GpuDevice* device);
+    void free(tvg::GpuDevice* device, WgRenderDataShape* renderData);
+    void release(tvg::GpuDevice* device);
 };
 
 struct WgRenderDataPicture: public WgRenderDataPaint
 {
     WgRenderSettings renderSettings{};
-    WGPUTexture imageTexture{};
-    WGPUBindGroup imageBindGroup{};
+    tvg::GpuTexture* imageTexture{};
+    tvg::GpuBindGroup* imageBindGroup{};
     const RenderSurface* imageSource = nullptr;
     FilterMethod imageFilter = FilterMethod::Bilinear;
     uint16_t imageStamp = 0;
     WgMeshData meshData{};
 
     void updateSurface(const RenderSurface* surface, const Matrix& transform);
-    void setImage(WGPUTexture texture, WGPUBindGroup bindGroup, const RenderSurface* surface, FilterMethod filter, uint16_t stamp);
-    void releaseTexture(WgTextureMgr& textures, WgContext& context);
+    void setImage(tvg::GpuTexture* texture, tvg::GpuBindGroup* bindGroup, const RenderSurface* surface, FilterMethod filter, uint16_t stamp);
+    void releaseTexture(WgTextureMgr& textures, tvg::GpuDevice* device);
     void clearImage();
-    void release(WgContext& context) override;
+    void release(tvg::GpuDevice* device) override;
     Type type() override { return Type::Picture; };
 };
 
@@ -134,27 +136,27 @@ private:
     Array<WgRenderDataPicture*> mPool;
     Array<WgRenderDataPicture*> mList;
 public:
-    WgRenderDataPicture* allocate(WgContext& context);
-    void free(WgContext& context, WgRenderDataPicture* dataPicture);
-    void release(WgContext& context);
+    WgRenderDataPicture* allocate(tvg::GpuDevice* device);
+    void free(tvg::GpuDevice* device, WgRenderDataPicture* dataPicture);
+    void release(tvg::GpuDevice* device);
 };
 
 // gaussian blur, drop shadow, fill, tint, tritone
 #define WG_GAUSSIAN_MAX_LEVEL 3
 struct WgRenderDataEffectParams
 {
-    WGPUBindGroup bindGroupParams{};
-    WGPUBuffer bufferParams{};
+    tvg::GpuBindGroup* bindGroupParams{};
+    tvg::GpuBuffer* bufferParams{};
     uint32_t extend{};
     Point offset{};
 
-    void update(WgContext& context, WgShaderTypeEffectParams& effectParams);
-    void update(WgContext& context, RenderEffectGaussianBlur* gaussian, const Matrix& transform);
-    void update(WgContext& context, RenderEffectDropShadow* dropShadow, const Matrix& transform);
-    void update(WgContext& context, RenderEffectFill* fill);
-    void update(WgContext& context, RenderEffectTint* tint);
-    void update(WgContext& context, RenderEffectTritone* tritone);
-    void release(WgContext& context);
+    void update(tvg::GpuDevice* device, WgShaderTypeEffectParams& effectParams);
+    void update(tvg::GpuDevice* device, RenderEffectGaussianBlur* gaussian, const Matrix& transform);
+    void update(tvg::GpuDevice* device, RenderEffectDropShadow* dropShadow, const Matrix& transform);
+    void update(tvg::GpuDevice* device, RenderEffectFill* fill);
+    void update(tvg::GpuDevice* device, RenderEffectTint* tint);
+    void update(tvg::GpuDevice* device, RenderEffectTritone* tritone);
+    void release(tvg::GpuDevice* device);
 };
 
 // effect params pool
@@ -166,9 +168,9 @@ private:
     // to ensure that all created instances will be released
     Array<WgRenderDataEffectParams*> mList;
 public:
-    WgRenderDataEffectParams* allocate(WgContext& context);
-    void free(WgContext& context, WgRenderDataEffectParams* renderData);
-    void release(WgContext& context);
+    WgRenderDataEffectParams* allocate(tvg::GpuDevice* device);
+    void free(tvg::GpuDevice* device, WgRenderDataEffectParams* renderData);
+    void release(tvg::GpuDevice* device);
 };
 
 class WgStageBufferGeometry {
@@ -176,32 +178,32 @@ private:
     Array<uint8_t> vbuffer;
     Array<uint8_t> ibuffer;
 public:
-    WGPUBuffer vbuffer_gpu{};
-    WGPUBuffer ibuffer_gpu{};
+    tvg::GpuBuffer* vbuffer_gpu{};
+    tvg::GpuBuffer* ibuffer_gpu{};
 
     void append(WgMeshData* meshData);
     void append(WgRenderDataShape* renderDataShape);
     void append(WgRenderDataPicture* renderDataPicture);
-    void initialize(WgContext& context){};
-    void release(WgContext& context);
+    void initialize(tvg::GpuDevice* device){};
+    void release(tvg::GpuDevice* device);
     void clear();
-    void flush(WgContext& context);
+    void flush(tvg::GpuDevice* device);
 };
 
 class WgStageBufferSolidColor {
 private:
     Array<WgShaderTypeVec4f> vbuffer;
 public:
-    WGPUBuffer vbuffer_gpu{};
+    tvg::GpuBuffer* vbuffer_gpu{};
 
     uint32_t append(const WgShaderTypeVec4f& value) {
         vbuffer.push(value);
         return vbuffer.count - 1;
     }
 
-    void release(WgContext& context);
+    void release(tvg::GpuDevice* device);
     void clear();
-    void flush(WgContext& context);
+    void flush(tvg::GpuDevice* device);
 };
 
 // typed uniform stage buffer with related bind groups handling
@@ -209,8 +211,8 @@ template<typename T>
 class WgStageBufferUniform {
 private:
     Array<T> ubuffer;
-    WGPUBuffer ubuffer_gpu{};
-    Array<WGPUBindGroup> bbuffer;
+    tvg::GpuBuffer* ubuffer_gpu{};
+    Array<tvg::GpuBindGroup*> bbuffer;
 public:
     // append uniform data to cpu staged buffer and return related bind group index
     uint32_t append(const T& value) {
@@ -218,19 +220,28 @@ public:
         return ubuffer.count - 1;
     }
 
-    void flush(WgContext& context) {
+    void flush(tvg::GpuDevice* device) {
         // flush data to gpu buffer from cpu memory including reserved data to prevent future gpu buffer reallocations
-        bool bufferChanged = context.allocateBufferUniform(ubuffer_gpu, (void*)ubuffer.data, ubuffer.reserved*sizeof(T));
+        auto size = ubuffer.reserved * sizeof(T);
+        bool bufferChanged;
+        if (!ubuffer_gpu) {
+            GpuBufferDesc desc{ .size = size, .usage = GpuBufferUsage::Uniform, .initialData = (void*)ubuffer.data };
+            ubuffer_gpu = device->createBuffer(desc);
+            bufferChanged = true;
+        } else {
+            device->writeBuffer(ubuffer_gpu, 0, (void*)ubuffer.data, size);
+            bufferChanged = false;
+        }
         // if gpu buffer handle was changed we must to remove all created binding groups
-        if (bufferChanged) releaseBindGroups(context);
+        if (bufferChanged) releaseBindGroups(device);
         // allocate bind groups for all new data items
         for (uint32_t i = bbuffer.count; i < ubuffer.count; i++)
-            bbuffer.push(context.layouts.createBindGroupBuffer1Un(ubuffer_gpu, i*sizeof(T), sizeof(T)));
+            bbuffer.push(WgBindGroupLayouts{}.createBindGroupBuffer1Un(device, ubuffer_gpu, i*sizeof(T), sizeof(T)));
         assert(bbuffer.count >= ubuffer.count);
     }
 
     // please, use index that was returned from append method
-    WGPUBindGroup operator[](const uint32_t index) const {
+    tvg::GpuBindGroup* operator[](const uint32_t index) const {
         return bbuffer[index];
     }
 
@@ -238,14 +249,15 @@ public:
         ubuffer.clear();
     }
 
-    void release(WgContext& context) {
-        context.releaseBuffer(ubuffer_gpu);
-        releaseBindGroups(context);
+    void release(tvg::GpuDevice* device) {
+        device->destroyBuffer(ubuffer_gpu);
+        ubuffer_gpu = nullptr;
+        releaseBindGroups(device);
     }
 
-    void releaseBindGroups(WgContext& context) {
+    void releaseBindGroups(tvg::GpuDevice* device) {
         ARRAY_FOREACH(p, bbuffer)
-            context.layouts.releaseBindGroup(*p);
+            device->destroyBindGroup(*p);
         bbuffer.clear();
     }
 };

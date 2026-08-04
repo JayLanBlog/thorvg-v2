@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第1课：ThorVG 概述与核心架构</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<h1>第1课：ThorVG 概述与核心架构</h1>
+
+<div class="meta">
+  <span>课程 0001</span>
+  <span class="meta-tag">入门</span>
+  <span>约 25 分钟</span>
+</div>
+
+<h2>ThorVG 是什么？</h2>
+
+<p>ThorVG（Thor Vector Graphics）是一个<strong>生产级轻量矢量图形引擎</strong>，专为构建交互式应用和创意工具而设计。它采用 C++14 编写，核心库二进制仅约 <strong>170KB</strong>，却在常用矢量渲染场景中比 Skia 平均快 <strong>约 2.3 倍</strong>。</p>
+
+<p>ThorVG 的名字来源于北欧神话中的雷神 Thor——既象征<strong>巨大的力量</strong>（高性能渲染），又象征<strong>闪电般的敏捷</strong>（轻量快速启动）。它的设计哲学是"简单导致可靠"：提供简洁易用的接口，同时保持紧凑的体积和极低的开销。</p>
+
+<div class="callout callout-info">
+  <span class="callout-title">关键数字</span>
+  核心库 ~170KB | 支持 5+ 渲染后端 | 在 Apple M2 Pro 上对 Skia 取得 ~2.3x 性能优势 | 已用于 Canva、Godot、Tizen、LVGL 等生产环境
+</div>
+
+<h2>五层架构</h2>
+
+<p>ThorVG 采用<strong>分层模块化架构</strong>。理解这五层是深入 ThorVG 的第一步：</p>
+
+<div class="arch-diagram" style="flex-direction: column; align-items: center; gap: 0.3rem;">
+  <div class="arch-box api" style="width: 260px;"><strong>API 层</strong><br>C++ API + C API 绑定</div>
+  <div class="arch-arrow">&#x2195;</div>
+  <div class="arch-box" style="width: 260px; background: #f0fdf4; border-color: #bbf7d0;"><strong>Loader / Saver 层</strong><br>SVG · Lottie · PNG · JPG · WebP · TTF</div>
+  <div class="arch-arrow">&#x2195;</div>
+  <div class="arch-box core" style="width: 260px;"><strong>核心渲染层 (Paint Tree)</strong><br>Shape · Scene · Picture · Text · Fill · Stroke</div>
+  <div class="arch-arrow">&#x2195;</div>
+  <div class="arch-box" style="width: 260px; background: #fff1f2; border-color: #fecdd3;"><strong>引擎层 (Task Scheduler)</strong><br>线程池 · 部分渲染 · 帧缓存管理</div>
+  <div class="arch-arrow">&#x2195;</div>
+  <div class="arch-box backend" style="width: 260px;"><strong>渲染后端层</strong><br>CPU/SIMD · OpenGL/ES · WebGL · WebGPU</div>
+</div>
+
+<table>
+  <tr><th>层级</th><th>职责</th><th>关键类/概念</th></tr>
+  <tr>
+    <td>API 层</td>
+    <td>对外接口，C++ 原生 + C 绑定</td>
+    <td><code>tvg::Initializer</code>, <code>tvg::Canvas</code>, <code>tvg::Shape</code></td>
+  </tr>
+  <tr>
+    <td>Loader/Saver</td>
+    <td>文件格式解析与输出</td>
+    <td><code>tvg::Picture</code>, <code>tvg::Animation</code>（静态 loader 内置，不依赖外部库）</td>
+  </tr>
+  <tr>
+    <td>核心渲染层</td>
+    <td>保留模式场景图（Paint Tree），图元管理与属性绑定</td>
+    <td><code>tvg::Paint</code>, <code>tvg::Fill</code>, <code>tvg::Stroke</code>, <code>tvg::Scene</code></td>
+  </tr>
+  <tr>
+    <td>引擎层</td>
+    <td>渲染调度，多线程任务分发，部分渲染脏区追踪</td>
+    <td>TaskScheduler, 线程池, 增量更新</td>
+  </tr>
+  <tr>
+    <td>渲染后端层</td>
+    <td>平台相关的光栅化实现</td>
+    <td>SwRenderer (CPU), GlRenderer (OpenGL), WgRenderer (WebGPU)</td>
+  </tr>
+</table>
+
+<aside>
+  <strong>保留模式 (Retained Mode)</strong>：与"即时模式"不同，ThorVG 在内存中维护完整的场景图。你添加的每个 Shape/Scene/Picture 都被保存为树节点。当你调用 <code>canvas->draw()</code> 时，引擎遍历这棵树来渲染。<strong>好处</strong>：支持部分渲染（只重绘变化的子树）、容易做变换层级、方便序列化。
+</aside>
+
+<h2>第一手经验：确认你的构建</h2>
+
+<p>你已经成功编译了 ThorVG。现在验证产物：</p>
+
+<pre><code># 检查核心库
+dir builddir\src\thorvg-1.dll
+
+# 检查工具
+dir builddir\tools\svg2png\tvg-svg2png.exe
+dir builddir\tools\lottie2gif\tvg-lottie2gif.exe</code></pre>
+
+<p>你的构建配置启用了<strong>全部 loader</strong>（SVG/Lottie/PNG/JPG/WebP）、<strong>GIF saver</strong>、<strong>C API 绑定</strong>和<strong>全部工具</strong>。这是一个"全功能"构建。</p>
+
+<div class="callout callout-success">
+  <span class="callout-title">构建命令回顾</span>
+  你使用的完整构建命令：<br>
+  <code>meson setup builddir -Dlog=true -Dloaders=all -Dsavers=all -Dbindings=capi -Dtools=all</code><br>
+  <code>ninja -C builddir</code><br>
+  279 步编译全部通过。
+</div>
+
+<h2>理解构建选项与裁剪</h2>
+
+<p>ThorVG 的模块化特性体现在其构建选项中。你可以根据需求大幅裁剪库体积：</p>
+
+<table>
+  <tr><th>场景</th><th>构建命令</th><th>产物体积</th></tr>
+  <tr>
+    <td>全功能开发</td>
+    <td><code>-Dloaders=all -Dsavers=all -Dtools=all -Dbindings=capi</code></td>
+    <td>~1.2 MB</td>
+  </tr>
+  <tr>
+    <td>仅 Lottie 播放器</td>
+    <td><code>-Dloaders=lottie -Dextra=""</code></td>
+    <td>~300 KB</td>
+  </tr>
+  <tr>
+    <td>嵌入式最小（仅 SVG）</td>
+    <td><code>-Dloaders=svg -Dthreads=false -Dstatic=true</code></td>
+    <td>~170 KB</td>
+  </tr>
+  <tr>
+    <td>GPU 加速（WebGPU）</td>
+    <td><code>-Dengines=wg</code></td>
+    <td>依赖 wgpu-native</td>
+  </tr>
+</table>
+
+<p style="margin-top: 0.5rem;">注意你当前构建用的是 <code>engines=cpu</code>（默认），即软件光栅化。后续课程会逐步引入 GPU 后端。</p>
+
+<div class="exercise">
+  <h3>动手练习：尝试最小构建</h3>
+  <p>在另一个构建目录中尝试最小化构建，对比体积差异：</p>
+  <pre><code>meson setup builddir-min -Dloaders=svg -Dthreads=false -Dtools="" -Dextra=""
+ninja -C builddir-min</code></pre>
+  <p>然后用 <code>dir builddir-min\src\thorvg-1.dll</code> 对比 DLL 大小。思考：少了哪些功能？</p>
+</div>
+
+<h2>关键设计决策</h2>
+
+<p>理解 ThorVG 的几个核心设计决策，有助于后续学习：</p>
+
+<ol>
+  <li><strong>内置静态 loader 优先</strong>：PNG/JPG/WebP 的 loader 直接内置在源码中（不依赖 libpng/libjpeg），确保零外部依赖。外部 loader（external_jpg/external_png）作为可选替代。</li>
+  <li><strong>CPU 光栅化是主战场</strong>：虽然支持 GL/WebGPU，但 ThorVG 的核心竞争力在软件渲染。这对嵌入式场景（无 GPU）和跨平台一致性至关重要。</li>
+  <li><strong>线程池是可选的</strong>：通过 <code>-Dthreads=false</code> 可完全关闭多线程，在单核 MCU 上运行。</li>
+  <li><strong>场景图 = 渲染树</strong>：API 中创建的 Shape/Scene 对象直接构成渲染树，没有额外的中间表示。这降低了内存开销和转换成本。</li>
+</ol>
+
+<div class="quiz">
+  <h3>知识检测</h3>
+  <div class="quiz-question">1. ThorVG 核心库的二进制体积大约是多少？</div>
+  <div class="quiz-options" data-correct="0">
+    <div class="quiz-option" onclick="checkAnswer(this, 0, this.parentElement)">A. ~170KB</div>
+    <div class="quiz-option" onclick="checkAnswer(this, 0, this.parentElement)">B. ~1.7MB</div>
+    <div class="quiz-option" onclick="checkAnswer(this, 0, this.parentElement)">C. ~17MB</div>
+    <div class="quiz-option" onclick="checkAnswer(this, 0, this.parentElement)">D. ~700KB</div>
+  </div>
+  <div class="quiz-feedback" id="q1-feedback"></div>
+</div>
+
+<div class="quiz">
+  <h3>知识检测</h3>
+  <div class="quiz-question">2. ThorVG 的"保留模式场景图"带来的关键优势是什么？</div>
+  <div class="quiz-options" data-correct="0">
+    <div class="quiz-option" onclick="checkAnswer(this, 1, this.parentElement)">A. 支持部分渲染，只重绘变化区域</div>
+    <div class="quiz-option" onclick="checkAnswer(this, 1, this.parentElement)">B. 不需要任何内存分配</div>
+    <div class="quiz-option" onclick="checkAnswer(this, 1, this.parentElement)">C. 渲染速度比即时模式快 10 倍</div>
+    <div class="quiz-option" onclick="checkAnswer(this, 1, this.parentElement)">D. 自动生成 Lottie 动画</div>
+  </div>
+  <div class="quiz-feedback" id="q2-feedback"></div>
+</div>
+
+<div class="quiz">
+  <h3>知识检测</h3>
+  <div class="quiz-question">3. 以下哪项不是 ThorVG 支持的渲染后端？</div>
+  <div class="quiz-options" data-correct="0">
+    <div class="quiz-option" onclick="checkAnswer(this, 2, this.parentElement)">A. Vulkan</div>
+    <div class="quiz-option" onclick="checkAnswer(this, 2, this.parentElement)">B. CPU/SIMD</div>
+    <div class="quiz-option" onclick="checkAnswer(this, 2, this.parentElement)">C. OpenGL/ES</div>
+    <div class="quiz-option" onclick="checkAnswer(this, 2, this.parentElement)">D. WebGPU</div>
+  </div>
+  <div class="quiz-feedback" id="q3-feedback"></div>
+</div>
+
+<div class="summary">
+  <h3>本课要点</h3>
+  <ul>
+    <li>ThorVG 是轻量（~170KB）高性能（~2.3x vs Skia）的矢量图形引擎</li>
+    <li>五层架构：API → Loader/Saver → 核心渲染 → 引擎调度 → 渲染后端</li>
+    <li>通过 meson 构建选项可灵活裁剪（从全功能 1.2MB 到嵌入式 ~170KB）</li>
+    <li>保留模式场景图是理解其设计的关键概念</li>
+    <li>内置静态 loader 实现零外部依赖</li>
+  </ul>
+</div>
+
+<div class="primary-source">
+  <span class="label">推荐阅读</span><br>
+  <a href="https://www.thorvg.org/about" target="_blank">ThorVG 官方 About 页面</a> — 权威的架构介绍、性能基准数据和平台支持矩阵。阅读 Performance 和 Render Backends 两节。<br>
+  <a href="https://github.com/thorvg/thorvg" target="_blank">GitHub README</a> — 快速浏览 Installation 和 Quick Start 章节，为下节课做准备。
+</div>
+
+<div class="callout callout-warning" style="margin-top: 1.5rem;">
+  <span class="callout-title">有疑问？</span>
+  学习中遇到任何不清楚的地方，随时问我。我就是你的 ThorVG 导师，可以帮你解释概念、调试代码、或者深入源码中的具体实现。
+</div>
+
+<div class="footer-nav">
+  <span></span>
+  <a href="0002-first-shape.html">第2课：第一个形状 →</a>
+</div>
+
+<script>
+function checkAnswer(el, qIdx, container) {
+  const idx = Array.from(container.children).indexOf(el);
+  const correctIdx = parseInt(container.dataset.correct);
+  const feedback = document.getElementById('q' + (qIdx + 1) + '-feedback');
+  const allOptions = container.querySelectorAll('.quiz-option');
+
+  allOptions.forEach(o => { o.classList.remove('correct', 'wrong'); o.style.pointerEvents = 'none'; });
+
+  if (idx === correctIdx) {
+    el.classList.add('correct');
+    feedback.className = 'quiz-feedback correct show';
+    feedback.textContent = ['✓ 正确！ThorVG 核心库二进制约 170KB，这是它适用于嵌入式和 IoT 设备的关键优势。',
+      '✓ 正确！保留模式场景图使引擎能追踪变化区域，只重绘脏区，大幅减少不必要计算。',
+      '✓ 正确！ThorVG 通过 WebGPU 间接支持 Vulkan/Metal/DirectX，但不直接暴露 Vulkan 后端。'][qIdx];
+  } else {
+    el.classList.add('wrong');
+    allOptions[correctIdx].classList.add('correct');
+    feedback.className = 'quiz-feedback wrong show';
+    feedback.textContent = ['✗ 不对。ThorVG 核心库二进制约 170KB（全功能版本约 1.2MB 是因为包含了 loader 代码和你配置的额外组件）。正确答案是 A。',
+      '✗ 不对。保留模式的核心价值是支持部分渲染——引擎知道哪些节点变了，只更新对应区域。正确答案是 A。',
+      '✗ 不对。ThorVG 支持 CPU/SIMD、OpenGL/ES、WebGL、WebGPU 四种后端。它通过 WebGPU 间接利用 Vulkan，但不直接提供 Vulkan 后端。正确答案是 A。'][qIdx];
+  }
+}
+</script>
+
+</body>
+</html>

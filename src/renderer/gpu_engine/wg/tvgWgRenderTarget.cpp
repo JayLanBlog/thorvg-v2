@@ -21,30 +21,33 @@
  */
 
 #include "tvgWgRenderTarget.h"
+#include "tvgWgBindGroups.h"
+#include "../dawn/tvgDawnDevice.h"
 
-void WgRenderTarget::initialize(WgContext& context, uint32_t width, uint32_t height)
+void WgRenderTarget::initialize(tvg::GpuDevice* context, uint32_t width, uint32_t height)
 {
     this->width = width;
     this->height = height;
-    texture = context.createTexStorage(width, height, WGPUTextureFormat_RGBA8Unorm);
-    textureMS = context.createTexAttachement(width, height, WGPUTextureFormat_RGBA8Unorm, 4);
-    texView = context.createTextureView(texture);
-    texViewMS = context.createTextureView(textureMS);
-    bindGroupRead = context.layouts.createBindGroupStrorage1RO(texView);
-    bindGroupWrite = context.layouts.createBindGroupStrorage1WO(texView);
-    bindGroupTexture = context.layouts.createBindGroupTexSampled(context.samplerNearestRepeat, texView);
+    texture = context->createTexStorage(width, height, WGPUTextureFormat_RGBA8Unorm);
+    textureMS = context->createTexture2D(GpuTextureDesc{width, height, GpuTextureFormat::RGBA8Unorm, GpuTextureUsage::RenderAttachment, 4});
+    bindGroupRead = WgBindGroupLayouts{}.createBindGroupStrorage1RO(context, texture);
+    bindGroupWrite = WgBindGroupLayouts{}.createBindGroupStrorage1WO(context, texture);
+    bindGroupTexture = WgBindGroupLayouts{}.createBindGroupTexSampled(context, static_cast<DawnDevice*>(context)->samplerNearestRepeat(), texture);
 }
 
 
-void WgRenderTarget::release(WgContext& context)
+void WgRenderTarget::release(tvg::GpuDevice* context)
 {
-    context.layouts.releaseBindGroup(bindGroupTexture);
-    context.layouts.releaseBindGroup(bindGroupWrite);
-    context.layouts.releaseBindGroup(bindGroupRead);
-    context.releaseTextureView(texViewMS);
-    context.releaseTexture(textureMS);
-    context.releaseTextureView(texView);
-    context.releaseTexture(texture);
+    context->destroyBindGroup(bindGroupTexture);
+    bindGroupTexture = nullptr;
+    context->destroyBindGroup(bindGroupWrite);
+    bindGroupWrite = nullptr;
+    context->destroyBindGroup(bindGroupRead);
+    bindGroupRead = nullptr;
+    context->destroyTexture(textureMS);
+    textureMS = nullptr;
+    context->destroyTexture(texture);
+    texture = nullptr;
     height = 0;
     width = 0;
 }
@@ -53,7 +56,7 @@ void WgRenderTarget::release(WgContext& context)
 // render target pool
 //*****************************************************************************
 
-WgRenderTarget* WgRenderTargetPool::allocate(WgContext& context)
+WgRenderTarget* WgRenderTargetPool::allocate(tvg::GpuDevice* context)
 {
     WgRenderTarget* renderTarget{};
     if (pool.count > 0) {
@@ -67,20 +70,20 @@ WgRenderTarget* WgRenderTargetPool::allocate(WgContext& context)
 };
 
 
-void WgRenderTargetPool::free(WgContext& context, WgRenderTarget* renderTarget)
+void WgRenderTargetPool::free(tvg::GpuDevice* context, WgRenderTarget* renderTarget)
 {
     pool.push(renderTarget);
 };
 
 
-void WgRenderTargetPool::initialize(WgContext& context, uint32_t width, uint32_t height)
+void WgRenderTargetPool::initialize(tvg::GpuDevice* context, uint32_t width, uint32_t height)
 {
     this->width = width;
     this->height = height;
 }
 
 
-void WgRenderTargetPool::release(WgContext& context)
+void WgRenderTargetPool::release(tvg::GpuDevice* context)
 {
     ARRAY_FOREACH(p, list) {
        (*p)->release(context);

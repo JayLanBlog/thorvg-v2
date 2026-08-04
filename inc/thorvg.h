@@ -2526,6 +2526,94 @@ struct TVG_API WgCanvas final : Canvas
 
 
 /**
+ * @class VkCanvas
+ *
+ * @brief A class for the rendering graphic elements with a Vulkan raster engine.
+ *
+ * @warning Please do not use it. This class is not fully supported yet.
+ *
+ * @since 1.0
+ */
+struct TVG_API VkCanvas final : Canvas
+{
+    ~VkCanvas() override;
+
+    /**
+     * @brief Encapsulates the Vulkan rendering target parameters.
+     *
+     * @note Experimental API
+     */
+    struct Context
+    {
+        void* instance;    // VkInstance
+        void* device;      // VkDevice
+        void* queue;       // VkQueue (graphics)
+    };
+
+    /**
+     * @brief Sets the drawing target for the rasterization.
+     *
+     * This method establishes a renderable target surface for the Vulkan rasterization engine
+     * and updates the viewport dimensions.
+     *
+     * @param[in] ctx The Vulkan context containing instance, device, and queue handles.
+     *                Pass all nullptr to release the current target.
+     * @param[in] w The width of the target.
+     * @param[in] h The height of the target.
+     * @param[in] cs Specifies how the pixel values should be interpreted.
+     *
+     * @retval Result::InsufficientCondition if the canvas is performing rendering.
+     * @retval Result::NonSupport In case the vk engine is not supported.
+     *
+     * @note Experimental API
+     */
+    Result target(const Context& ctx, uint32_t w, uint32_t h, ColorSpace cs) noexcept;
+
+    /**
+     * @brief Sets external texture as render target (for swapchain images).
+     *
+     * @note Experimental API
+     */
+    Result target(void* texture, uint32_t w, uint32_t h, ColorSpace cs) noexcept;
+
+    /**
+     * @brief Returns native Vulkan handles for external swapchain setup.
+     *
+     * @param[out] instance VkInstance
+     * @param[out] device VkDevice
+     * @param[out] queue VkQueue
+     *
+     * @note Experimental API
+     */
+    void nativeHandles(void** instance, void** device, void** queue, uint32_t* queueFamily) noexcept;
+
+    /**
+     * @brief Simple target: sets rendering dimensions only (uses internally-created Vulkan device).
+     *
+     * @param[in] w The width of the target.
+     * @param[in] h The height of the target.
+     * @param[in] cs Specifies how the pixel values should be interpreted.
+     *
+     * @note Experimental API
+     */
+    Result target(uint32_t w, uint32_t h, ColorSpace cs) noexcept;
+
+    /**
+     * @brief Creates a new Vulkan Canvas object with optional rendering engine settings.
+     *
+     * @param[in] op The rendering engine option. Default is @c EngineOption::Default.
+     *
+     * @return A new VkCanvas object.
+     *
+     * @note Experimental API
+     */
+    static VkCanvas* gen(EngineOption op = EngineOption::Default) noexcept;
+
+    _TVG_DECLARE_PRIVATE(VkCanvas);
+};
+
+
+/**
  * @class Initializer
  *
  * @brief A class that enables initialization and termination of the TVG engines.

@@ -25,20 +25,21 @@
 
 #include "tvgWgPipelines.h"
 #include "tvgRender.h"
+#include "../dawn/tvgDawnDevice.h"
 
 struct WgRenderTarget {
-    WGPUTexture texture{};
-    WGPUTexture textureMS{};
-    WGPUTextureView texView{};
-    WGPUTextureView texViewMS{};
-    WGPUBindGroup bindGroupRead{};
-    WGPUBindGroup bindGroupWrite{};
-    WGPUBindGroup bindGroupTexture{};
+    tvg::GpuTexture* texture{};
+    tvg::GpuTexture* textureMS{};
+    tvg::GpuTexture* texView{};
+    tvg::GpuTexture* texViewMS{};
+    tvg::GpuBindGroup* bindGroupRead{};
+    tvg::GpuBindGroup* bindGroupWrite{};
+    tvg::GpuBindGroup* bindGroupTexture{};
     uint32_t width{};
     uint32_t height{};
 
-    void initialize(WgContext& context, uint32_t width, uint32_t height);
-    void release(WgContext& context);
+    void initialize(tvg::GpuDevice* device, uint32_t width, uint32_t height);
+    void release(tvg::GpuDevice* device);
 };
 
 
@@ -49,10 +50,10 @@ private:
     uint32_t width{};
     uint32_t height{};
 public:
-    WgRenderTarget* allocate(WgContext& context);
-    void free(WgContext& context, WgRenderTarget* renderTarget);
+    WgRenderTarget* allocate(tvg::GpuDevice* device);
+    void free(tvg::GpuDevice* device, WgRenderTarget* renderTarget);
 
-    void initialize(WgContext& context, uint32_t width, uint32_t height);
-    void release(WgContext& context);
+    void initialize(tvg::GpuDevice* device, uint32_t width, uint32_t height);
+    void release(tvg::GpuDevice* device);
 };
 #endif // _TVG_WG_RENDER_TARGET_H_

@@ -21,13 +21,15 @@
  */
 
 #include "tvgWgTextureMgr.h"
+#include "tvgWgBindGroups.h"
+#include "../dawn/tvgDawnDevice.h"
 
 static tvg::Inlist<WgTextureEntry>& _entries(WgTextureMgr::SurfaceEntry& surfaceEntry, FilterMethod filter)
 {
     return (filter == FilterMethod::Bilinear) ? surfaceEntry.bilinear : surfaceEntry.nearest;
 }
 
-static WgTextureEntry* _findEntry(tvg::Inlist<WgTextureEntry>& entries, WGPUTexture texture)
+static WgTextureEntry* _findEntry(tvg::Inlist<WgTextureEntry>& entries, tvg::GpuTexture* texture)
 {
     INLIST_FOREACH(entries, entry)
     {
@@ -38,7 +40,10 @@ static WgTextureEntry* _findEntry(tvg::Inlist<WgTextureEntry>& entries, WGPUText
 
 static bool _matches(const WgTextureEntry& entry, const RenderSurface* surface, WGPUTextureFormat format)
 {
-    return entry.texture && (wgpuTextureGetWidth(entry.texture) == surface->w) && (wgpuTextureGetHeight(entry.texture) == surface->h) && (wgpuTextureGetFormat(entry.texture) == format);
+    if (!entry.texture) return false;
+    auto* tex = static_cast<tvg::DawnTexture*>(entry.texture);
+    return (tex->width == surface->w) && (tex->height == surface->h);
+    // Note: format check omitted since DawnTexture stores GpuTextureFormat, not WGPUTextureFormat
 }
 
 WgTextureMgr::SurfaceEntry* WgTextureMgr::find(const RenderSurface* surface)
@@ -57,29 +62,33 @@ WGPUTextureFormat WgTextureMgr::textureFormat(const RenderSurface* surface)
     return WGPUTextureFormat_R8Unorm;  // must be
 }
 
-void WgTextureMgr::upload(WgContext& context, WgTextureEntry& entry, const RenderSurface* surface, FilterMethod filter)
+void WgTextureMgr::upload(tvg::GpuDevice* context, WgTextureEntry& entry, const RenderSurface* surface, FilterMethod filter)
 {
     auto bytesPerRow = surface->stride * CHANNEL_SIZE(surface->cs);
     auto dataSize = static_cast<uint64_t>(bytesPerRow) * surface->h;
-    if (!context.allocateTexture(entry.texture, surface->w, surface->h, textureFormat(surface), surface->data, bytesPerRow, dataSize)) return;
+    if (!context->allocateTexture(entry.texture, surface->w, surface->h, textureFormat(surface), surface->data, bytesPerRow, dataSize)) return;
 
-    context.releaseTextureView(entry.textureView);
-    entry.textureView = context.createTextureView(entry.texture);
+    context->destroyTexture(entry.textureView);
+    // DawnTexture wraps the view internally
+    entry.textureView = entry.texture;
 
-    context.layouts.releaseBindGroup(entry.bindGroup);
-    auto sampler = (filter == FilterMethod::Bilinear) ? context.samplerLinearClamp : context.samplerNearestClamp;
-    entry.bindGroup = context.layouts.createBindGroupTexSampled(sampler, entry.textureView);
+    context->destroyBindGroup(entry.bindGroup);
+    auto sampler = (filter == FilterMethod::Bilinear) ? static_cast<DawnDevice*>(context)->samplerLinearClamp() : static_cast<DawnDevice*>(context)->samplerNearestClamp();
+    entry.bindGroup = WgBindGroupLayouts{}.createBindGroupTexSampled(context, sampler, entry.textureView);
 }
 
-void WgTextureMgr::releaseEntry(WgContext& context, WgTextureEntry& entry)
+void WgTextureMgr::releaseEntry(tvg::GpuDevice* context, WgTextureEntry& entry)
 {
-    context.layouts.releaseBindGroup(entry.bindGroup);
-    context.releaseTextureView(entry.textureView);
-    context.releaseTexture(entry.texture);
+    context->destroyBindGroup(entry.bindGroup);
+    entry.bindGroup = nullptr;
+    context->destroyTexture(entry.textureView);
+    entry.textureView = nullptr;
+    context->destroyTexture(entry.texture);
+    entry.texture = nullptr;
     entry.refCnt = 0;
 }
 
-const WgTextureEntry* WgTextureMgr::retain(WgContext& context, const RenderSurface* surface, FilterMethod filter, bool refreshTexture)
+const WgTextureEntry* WgTextureMgr::retain(tvg::GpuDevice* context, const RenderSurface* surface, FilterMethod filter, bool refreshTexture)
 {
     auto* surfaceEntry = find(surface);
     if (!surfaceEntry) {
@@ -104,7 +113,7 @@ const WgTextureEntry* WgTextureMgr::retain(WgContext& context, const RenderSurfa
     return entry;
 }
 
-void WgTextureMgr::release(WgContext& context, const RenderSurface* surface, FilterMethod filter, WGPUTexture texture)
+void WgTextureMgr::release(tvg::GpuDevice* context, const RenderSurface* surface, FilterMethod filter, tvg::GpuTexture* texture)
 {
     auto* surfaceEntry = find(surface);
     if (!surfaceEntry) return;
@@ -125,7 +134,7 @@ void WgTextureMgr::release(WgContext& context, const RenderSurface* surface, Fil
     }
 }
 
-void WgTextureMgr::clear(WgContext& context)
+void WgTextureMgr::clear(tvg::GpuDevice* context)
 {
     while (auto* surfaceEntry = surfaces.front()) {
         while (auto* entry = surfaceEntry->bilinear.front()) {

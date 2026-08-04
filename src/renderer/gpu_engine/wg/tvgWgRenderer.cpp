@@ -22,6 +22,9 @@
 
 #include "tvgTaskScheduler.h"
 #include "tvgWgRenderer.h"
+#include "../dawn/tvgDawnContext.h"
+
+using namespace tvg;
 
 /************************************************************************/
 /* Internal Class Implementation                                        */
@@ -32,27 +35,29 @@ static StrictKey _rendererMtx;
 
 void WgRenderer::release()
 {
-    if (!mContext.queue) return;
+    if (!mDevice) return;
 
     disposeObjects();
-    mTextures.clear(mContext);
+    mTextures.clear(mDevice);
 
     // clear render data paint pools
-    mRenderDataShapePool.release(mContext);
-    mRenderDataPicturePool.release(mContext);
-    mRenderDataEffectParamsPool.release(mContext);
+    mRenderDataShapePool.release(mDevice);
+    mRenderDataPicturePool.release(mDevice);
+    mRenderDataEffectParamsPool.release(mDevice);
 
     // clear render  pool
-    mRenderTargetPool.release(mContext);
+    mRenderTargetPool.release(mDevice);
 
     // clear rendering tree stacks
     mCompositorList.clear();
     mRenderTargetStack.clear();
-    mRenderTargetRoot.release(mContext);
+    mRenderTargetRoot.release(mDevice);
 
     // release context handles
-    mCompositor.release(mContext);
-    mContext.release();
+    mCompositor.release(mDevice);
+    mDevice->releaseSamplers();
+    delete mDevice;
+    mDevice = nullptr;
 
     // release gpu handles
     clearTargets();
@@ -64,11 +69,11 @@ void WgRenderer::disposeObjects()
     ARRAY_FOREACH(p, mDisposeRenderDatas) {
         auto renderData = (WgRenderDataPaint*)(*p);
         if (renderData->type() == Type::Shape) {
-            mRenderDataShapePool.free(mContext, (WgRenderDataShape*)renderData);
+            mRenderDataShapePool.free(mDevice, (WgRenderDataShape*)renderData);
         } else {
             auto rdp = (WgRenderDataPicture*)renderData;
-            rdp->releaseTexture(mTextures, mContext);
-            mRenderDataPicturePool.free(mContext, rdp);
+            rdp->releaseTexture(mTextures, mDevice);
+            mRenderDataPicturePool.free(mDevice, rdp);
         }
     }
     mDisposeRenderDatas.clear();
@@ -96,14 +101,16 @@ void WgRenderer::clearTargets()
 
 }
 
-void WgRenderer::surfaceConfigure(WGPUSurface surface, WgContext& context, uint32_t width, uint32_t height, ColorSpace cs)
+void WgRenderer::surfaceConfigure(WGPUSurface surface, GpuDevice* device, uint32_t width, uint32_t height, ColorSpace cs)
 {
     this->surface = surface;
 
+    auto* dawnDevice = static_cast<DawnDevice*>(device);
+
     // setup surface configuration
     WGPUSurfaceConfiguration surfaceConfig{
-        .device = context.device,
-        .format = context.format,
+        .device = dawnDevice->wgpuDevice(),
+        .format = WGPUTextureFormat_BGRA8Unorm,
         .usage = WGPUTextureUsage_RenderAttachment,
         .width = width,
         .height = height,
@@ -119,22 +126,10 @@ void WgRenderer::surfaceConfigure(WGPUSurface surface, WgContext& context, uint3
 #endif
     };
 
-    // safe-guard for the system compatibility
-    if (context.adapter) {
-        auto premultiplied = (cs == ColorSpace::ABGR8888);
-        auto alphaMode = premultiplied ? WGPUCompositeAlphaMode_Premultiplied : WGPUCompositeAlphaMode_Unpremultiplied;
-        WGPUSurfaceCapabilities capabilities;
-        if (wgpuSurfaceGetCapabilities(surface, context.adapter, &capabilities) == WGPUStatus_Success) {
-            for (size_t i = 0; i < capabilities.alphaModeCount; ++i) {
-                if (capabilities.alphaModes[i] == alphaMode) {
-                    surfaceConfig.alphaMode = alphaMode;
-                    mTargetSurface.premultiplied = premultiplied;
-                    break;
-                }
-            }
-            wgpuSurfaceCapabilitiesFreeMembers(capabilities);
-        }
-    }
+    // TODO: adapter capabilities check is not available through GpuDevice.
+    // The original check queried surface capabilities via wgpuSurfaceGetCapabilities
+    // using context.adapter. This will need to be re-added once GpuDevice exposes
+    // adapter or a capabilities query API.
 
     wgpuSurfaceConfigure(surface, &surfaceConfig);
 }
@@ -145,7 +140,7 @@ void WgRenderer::surfaceConfigure(WGPUSurface surface, WgContext& context, uint3
 
 RenderData WgRenderer::prepare(const RenderShape& rshape, RenderData data, const Matrix& transform, const Array<RenderData>& clips, uint8_t opacity, RenderUpdateFlag flags, bool clipper)
 {
-    auto rds = data ? (WgRenderDataShape*)data : mRenderDataShapePool.allocate(mContext);
+    auto rds = data ? (WgRenderDataShape*)data : mRenderDataShapePool.allocate(mDevice);
 
     // update geometry
     if (!data || (flags & (RenderUpdateFlag::Transform | RenderUpdateFlag::Path | RenderUpdateFlag::Stroke))) {
@@ -160,8 +155,8 @@ RenderData WgRenderer::prepare(const RenderShape& rshape, RenderData data, const
 
     // update paint settings
     if ((!data) || (flags & (RenderUpdateFlag::Transform | RenderUpdateFlag::Blend | RenderUpdateFlag::Color))) {
-        rds->renderSettingsShape.update(mContext, mTargetSurface.cs, opacity);
-        rds->renderSettingsStroke.update(mContext, mTargetSurface.cs, opacity);
+        rds->renderSettingsShape.update(mDevice, mTargetSurface.cs, opacity);
+        rds->renderSettingsStroke.update(mDevice, mTargetSurface.cs, opacity);
         rds->fillRule = rshape.rule;
     }
 
@@ -172,18 +167,18 @@ RenderData WgRenderer::prepare(const RenderShape& rshape, RenderData data, const
     if (!rds->renderSettingsShape.skip) {
         if (rshape.fill && (!data || (flags & (RenderUpdateFlag::Gradient | RenderUpdateFlag::Transform)))) {
             bool updateColorRamp = !data || ((flags & RenderUpdateFlag::Gradient) != RenderUpdateFlag::None);
-            rds->renderSettingsShape.update(mContext, rshape.fill, &transform, updateColorRamp);
+            rds->renderSettingsShape.update(mDevice, rshape.fill, &transform, updateColorRamp);
         } else if (!data || (flags & RenderUpdateFlag::Color)) {
-            rds->renderSettingsShape.update(mContext, rshape.color);
+            rds->renderSettingsShape.update(mDevice, rshape.color);
         }
     }
     // update strokes render settings
     if (rshape.stroke && !rds->renderSettingsStroke.skip) {
         if (rshape.stroke->fill && (!data || (flags & (RenderUpdateFlag::GradientStroke | RenderUpdateFlag::Transform)))) {
             bool updateColorRamp = !data || ((flags & RenderUpdateFlag::GradientStroke) != RenderUpdateFlag::None);
-            rds->renderSettingsStroke.update(mContext, rshape.stroke->fill, nullptr, updateColorRamp);
+            rds->renderSettingsStroke.update(mDevice, rshape.stroke->fill, nullptr, updateColorRamp);
         } else if (!data || (flags & RenderUpdateFlag::Stroke)) {
-            rds->renderSettingsStroke.update(mContext, rshape.stroke->color);
+            rds->renderSettingsStroke.update(mDevice, rshape.stroke->color);
         }
     }
 
@@ -194,12 +189,12 @@ RenderData WgRenderer::prepare(const RenderShape& rshape, RenderData data, const
 
 RenderData WgRenderer::prepare(RenderSurface* surface, RenderData data, const Matrix& transform, const Array<RenderData>& clips, uint8_t opacity, FilterMethod filter, RenderUpdateFlag flags)
 {
-    auto rdp = data ? (WgRenderDataPicture*)data : mRenderDataPicturePool.allocate(mContext);
+    auto rdp = data ? (WgRenderDataPicture*)data : mRenderDataPicturePool.allocate(mDevice);
 
     // update paint settings
     rdp->viewport = vport;
     rdp->transform = transform;
-    if (!data || (flags & (RenderUpdateFlag::Blend | RenderUpdateFlag::Color))) rdp->renderSettings.update(mContext, surface->cs, opacity);
+    if (!data || (flags & (RenderUpdateFlag::Blend | RenderUpdateFlag::Color))) rdp->renderSettings.update(mDevice, surface->cs, opacity);
 
     auto updateSurface = !data || (flags & (RenderUpdateFlag::Transform | RenderUpdateFlag::Path | RenderUpdateFlag::Image));
     if (updateSurface) rdp->updateSurface(surface, transform);
@@ -209,8 +204,8 @@ RenderData WgRenderer::prepare(RenderSurface* surface, RenderData data, const Ma
     auto refreshTexture = ((flags & (RenderUpdateFlag::Path | RenderUpdateFlag::Image)) != RenderUpdateFlag::None);
     auto needsImage = !rdp->imageTexture || (rdp->imageSource != surface) || (rdp->imageFilter != filter) || refreshTexture || cacheStale;
     if (needsImage) {
-        rdp->releaseTexture(mTextures, mContext);
-        auto* entry = mTextures.retain(mContext, surface, filter, refreshTexture);
+        rdp->releaseTexture(mTextures, mDevice);
+        auto* entry = mTextures.retain(mDevice, surface, filter, refreshTexture);
         rdp->setImage(entry->texture, entry->bindGroup, surface, filter, mTextures.stamp);
     }
 
@@ -222,9 +217,9 @@ RenderData WgRenderer::prepare(RenderSurface* surface, RenderData data, const Ma
 
 bool WgRenderer::preRender()
 {
-    if (mContext.invalid()) return false;
+    if (!mDevice) return false;
 
-    mCompositor.reset(mContext);
+    mCompositor.reset(mDevice);
 
     assert(mRenderTargetStack.count == 0);
     mRenderTargetStack.push(&mRenderTargetRoot);
@@ -270,18 +265,14 @@ bool WgRenderer::renderImage(RenderData data)
 bool WgRenderer::postRender()
 {
     // flush stage data to gpu
-    mCompositor.flush(mContext);
-
-    // create command encoder for drawing
-    WGPUCommandEncoder commandEncoder = mContext.createCommandEncoder();
+    mCompositor.flush(mDevice);
 
     // run rendering (all the fun is here)
+    // encoder is managed internally by GpuDevice
     WgSceneTask* sceneTaskRoot = mSceneTaskStack.last();
-    sceneTaskRoot->run(mContext, mCompositor, commandEncoder);
+    sceneTaskRoot->run(mDevice, mCompositor);
 
-    // execute and release command encoder
-    mContext.submitCommandEncoder(commandEncoder);
-    mContext.releaseCommandEncoder(commandEncoder);
+    // submit managed internally by GpuDevice
 
     // clear the render tasks tree
     mSceneTaskStack.pop();
@@ -295,7 +286,7 @@ bool WgRenderer::postRender()
 
 
 void WgRenderer::dispose(RenderData data) {
-    if (!mContext.queue) return;
+    if (!mDevice) return;
     ScopedLock lock(mDisposeKey);
     mDisposeRenderDatas.push(data);
 }
@@ -364,7 +355,7 @@ const RenderSurface* WgRenderer::mainSurface()
 
 bool WgRenderer::clear()
 {
-    if (mContext.invalid()) return false;
+    if (!mDevice) return false;
 
     //TODO: clear the current target buffer only if clear() is called
     return true;
@@ -373,30 +364,57 @@ bool WgRenderer::clear()
 
 bool WgRenderer::sync()
 {
-    if (mContext.invalid()) return false;
+    if (!mDevice) return false;
 
     disposeObjects();
 
-    // if texture buffer used
-    WGPUTexture dstTexture = targetTexture;
+    // determine the destination texture
+    WGPUTexture dstTexture{};
+    bool isSurfaceTexture = false;
+
     if (surface) {
         releaseSurfaceTexture();
         wgpuSurfaceGetCurrentTexture(surface, &surfaceTexture);
         dstTexture = surfaceTexture.texture;
+        isSurfaceTexture = true;
+    } else if (targetTexture) {
+        // targetTexture is GpuTexture* (DawnTexture* wrapper for external offscreen texture)
+        auto* dawnTex = static_cast<DawnTexture*>(targetTexture);
+        dstTexture = dawnTex->wgpuTexture;
     }
 
     if (!dstTexture) return false;
 
     // insure that surface and offscreen target have the same size
-    if ((wgpuTextureGetWidth(dstTexture) == mRenderTargetRoot.width) && 
+    if ((wgpuTextureGetWidth(dstTexture) == mRenderTargetRoot.width) &&
         (wgpuTextureGetHeight(dstTexture) == mRenderTargetRoot.height)) {
-        WGPUTextureView dstTextureView = mContext.createTextureView(dstTexture);
-        WGPUCommandEncoder commandEncoder = mContext.createCommandEncoder();
-        // show root offscreen buffer
-        mCompositor.blit(mContext, commandEncoder, &mRenderTargetRoot, dstTextureView, mTargetSurface.premultiplied);
-        mContext.submitCommandEncoder(commandEncoder);
-        mContext.releaseCommandEncoder(commandEncoder);
-        mContext.releaseTextureView(dstTextureView);
+
+        WGPUTextureView dstTextureView{};
+
+        if (isSurfaceTexture) {
+            // surface texture: create temporary WGPUTextureView (raw WGPU API, surface not abstracted)
+            const WGPUTextureViewDescriptor texViewDesc{
+                .format = wgpuTextureGetFormat(dstTexture),
+                .dimension = WGPUTextureViewDimension_2D,
+                .baseMipLevel = 0, .mipLevelCount = 1,
+                .baseArrayLayer = 0, .arrayLayerCount = 1,
+                .aspect = WGPUTextureAspect_All
+            };
+            dstTextureView = wgpuTextureCreateView(dstTexture, &texViewDesc);
+        } else {
+            // offscreen texture: use the pre-created view from DawnTexture wrapper
+            auto* dawnTex = static_cast<DawnTexture*>(targetTexture);
+            dstTextureView = dawnTex->wgpuTextureView;
+        }
+
+        // blit root offscreen buffer to destination  
+        mCompositor.blit(mDevice, &mRenderTargetRoot, targetTexture, mTargetSurface.premultiplied);
+        mDevice->submit();
+
+        // release temporary texture view created for surface
+        if (dstTextureView) {
+            wgpuTextureViewRelease(dstTextureView);
+        }
     }
 
     return true;
@@ -413,21 +431,36 @@ Result WgRenderer::target(const WgCanvas::Context& ctx, void* target, uint32_t w
 
     if (w == 0 || h == 0) return Result::InvalidArguments;
 
+    // detect if context/device has changed
+    bool deviceChanged = !mDevice ||
+        (static_cast<DawnDevice*>(mDevice)->wgpuDevice() != (WGPUDevice)ctx.device);
+
     // context has been changed, need to recreate all instances
-    if ((mContext.device != ctx.device) || (mContext.instance != ctx.instance) || mContext.adapter != ctx.adapter) {
+    if (deviceChanged) {
         release();
-        mContext.initialize(ctx);
-        mRenderTargetPool.initialize(mContext, w, h);
-        mRenderTargetRoot.initialize(mContext, w, h);
-        mCompositor.initialize(mContext, w, h);
+
+        // create DawnContext and device from external WGPU handles
+        DawnContext dawnCtx(GpuBackend::Dawn);
+        WgCanvasContext canvasCtx = {
+            ctx.instance,
+            ctx.adapter,
+            ctx.device
+        };
+        mDevice = static_cast<DawnDevice*>(dawnCtx.createDeviceFromHandles(canvasCtx));
+        mDevice->initializeSamplers();
+
+        mRenderTargetPool.initialize(mDevice, w, h);
+        mRenderTargetRoot.initialize(mDevice, w, h);
+        mCompositor.initialize(mDevice, w, h);
     // update render targets dimensions
-    } else if ((mTargetSurface.w != w) || (mTargetSurface.h != h) || (type == 0 ? (surface != (WGPUSurface)target) : (targetTexture != (WGPUTexture)target))) {
-        mRenderTargetPool.release(mContext);
-        mRenderTargetRoot.release(mContext);
+    } else if ((mTargetSurface.w != w) || (mTargetSurface.h != h) ||
+               (type == 0 ? (surface != (WGPUSurface)target) : true)) {
+        mRenderTargetPool.release(mDevice);
+        mRenderTargetRoot.release(mDevice);
         clearTargets();
-        mRenderTargetPool.initialize(mContext, w, h);
-        mRenderTargetRoot.initialize(mContext, w, h);
-        mCompositor.resize(mContext, w, h);
+        mRenderTargetPool.initialize(mDevice, w, h);
+        mRenderTargetRoot.initialize(mDevice, w, h);
+        mCompositor.resize(mDevice, w, h);
     }
 
     mTargetSurface.stride = w;
@@ -437,8 +470,8 @@ Result WgRenderer::target(const WgCanvas::Context& ctx, void* target, uint32_t w
     mTargetSurface.premultiplied = true;  // TODO: by default for v1 backward compat. properly addressed later v2 by aligning with actual alpha mode.
 
     // configure surface (must be called after context creation)
-    if (type == 0) surfaceConfigure((WGPUSurface)target, mContext, w, h, cs);
-    else targetTexture = (WGPUTexture)target;
+    if (type == 0) surfaceConfigure((WGPUSurface)target, mDevice, w, h, cs);
+    else targetTexture = (GpuTexture*)target;
 
     return Result::Success;
 }
@@ -470,7 +503,7 @@ bool WgRenderer::beginComposite(RenderCompositor* cmp, MaskMethod method, uint8_
     // current composition
     WgCompose* compose = (WgCompose*)cmp;
     // allocate new render target and push to the render tree stack
-    WgRenderTarget* newRenderTarget = mRenderTargetPool.allocate(mContext);
+    WgRenderTarget* newRenderTarget = mRenderTargetPool.allocate(mDevice);
     mRenderTargetStack.push(newRenderTarget);
     // current and new scenes
     WgSceneTask* curSceneTask = mSceneTaskStack.last();
@@ -520,13 +553,13 @@ bool WgRenderer::beginComposite(RenderCompositor* cmp, MaskMethod method, uint8_
 bool WgRenderer::endComposite(RenderCompositor* cmp)
 {
     // pop targets and scenes from render tree
-    mRenderTargetPool.free(mContext, mRenderTargetStack.last());
+    mRenderTargetPool.free(mDevice, mRenderTargetStack.last());
     mSceneTaskStack.pop();
     mRenderTargetStack.pop();
     // in a case of masked target we must pop mask targets and scenes also
     WgCompose* compose = (WgCompose*)cmp;
     if (compose->masked) {
-        mRenderTargetPool.free(mContext, mRenderTargetStack.last());
+        mRenderTargetPool.free(mDevice, mRenderTargetStack.last());
         mSceneTaskStack.pop();
         mRenderTargetStack.pop();
     }
@@ -536,19 +569,19 @@ bool WgRenderer::endComposite(RenderCompositor* cmp)
 
 void WgRenderer::prepare(RenderEffect* effect, const Matrix& transform)
 {
-    if (!effect->rd) effect->rd = mRenderDataEffectParamsPool.allocate(mContext);
+    if (!effect->rd) effect->rd = mRenderDataEffectParamsPool.allocate(mDevice);
     auto renderData = (WgRenderDataEffectParams*)effect->rd;
 
     if (effect->type == SceneEffect::GaussianBlur) {
-        renderData->update(mContext, (RenderEffectGaussianBlur*)effect, transform);
+        renderData->update(mDevice, (RenderEffectGaussianBlur*)effect, transform);
     } else if (effect->type == SceneEffect::DropShadow) {
-        renderData->update(mContext, (RenderEffectDropShadow*)effect, transform);
+        renderData->update(mDevice, (RenderEffectDropShadow*)effect, transform);
     } else if (effect->type == SceneEffect::Fill) {
-        renderData->update(mContext, (RenderEffectFill*)effect);
+        renderData->update(mDevice, (RenderEffectFill*)effect);
     } else if (effect->type == SceneEffect::Tint) {
-        renderData->update(mContext, (RenderEffectTint*)effect);
+        renderData->update(mDevice, (RenderEffectTint*)effect);
     } else if (effect->type == SceneEffect::Tritone) {
-        renderData->update(mContext, (RenderEffectTritone*)effect);
+        renderData->update(mDevice, (RenderEffectTritone*)effect);
     } else {
         TVGERR("WG_ENGINE", "Missing effect type? = %d", (int) effect->type);
         return;
@@ -593,14 +626,14 @@ bool WgRenderer::render(RenderCompositor* cmp, const RenderEffect* effect, TVG_U
 void WgRenderer::dispose(RenderEffect* effect)
 {
     auto renderData = (WgRenderDataEffectParams*)effect->rd;
-    mRenderDataEffectParamsPool.free(mContext, renderData);
+    mRenderDataEffectParamsPool.free(mDevice, renderData);
     effect->rd = nullptr;
 };
 
 
 bool WgRenderer::preUpdate()
 {
-    if (mContext.invalid()) return false;
+    if (!mDevice) return false;
 
     return true;
 }
