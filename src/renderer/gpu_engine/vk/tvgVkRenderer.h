@@ -52,7 +52,6 @@ private:
     // 外部 swapchain image (用于 display)
     GpuTexture*     mExternalTexture{};
     GpuTexture*     mOwnedTexture{};  // texture created by target(void*) - needs deletion
-    bool            mFirstShapeInFrame = true;  // first shape should CLEAR, rest LOAD
     VkImageLayout   mExternalLayout = VK_IMAGE_LAYOUT_UNDEFINED; // track swapchain image layout
     GpuRenderPass*  mActiveRenderPass{};  // single render pass per frame
     GpuRenderPipeline* mLastPipeline = nullptr;  // track last pipeline to skip redundant binds

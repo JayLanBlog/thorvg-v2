@@ -829,7 +829,6 @@ bool VkRenderer::preRender()
         mActiveRenderPass->setScissor(0, 0, mRenderTargetW, mRenderTargetH);
     }
 
-    mFirstShapeInFrame = true;
     mLastPipeline = nullptr;  // force first shape to bind pipeline
     mLastVertexBuffer = nullptr;
     mLastIndexBuffer  = nullptr;
@@ -868,8 +867,6 @@ bool VkRenderer::renderShape(RenderData data)
         mLastIndexBuffer = vkData->indexBuffer;
     }
     mActiveRenderPass->drawIndexed(vkData->indexCount, 1, 0, 0, 0);
-
-    mFirstShapeInFrame = false;
 
     VK_PERF_END(renderShape);
     return true;
