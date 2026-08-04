@@ -320,6 +320,30 @@ void VkRenderer::initPipelines()
     // Radial — 骨架阶段复用 linear
     mPipelineRadial = mPipelineLinear;
 
+    // Texture sampling pipeline (for Lottie images)
+    GpuShaderModuleDesc fsTexDesc{};
+    fsTexDesc.source = vk_fragtextureSpv;
+    fsTexDesc.sourceLength = vk_fragtextureSpvBytes;
+    fsTexDesc.language = GpuShaderLanguage::SPIRV;
+    fsTexDesc.stage = GpuShaderStage::Fragment;
+    GpuShaderModule* fsTexture = mDevice->createShaderModule(fsTexDesc);
+
+    GpuBindGroupLayoutEntry texBGE = { 0, GpuBindingType::SampledTexture, GpuShaderStage::Fragment };
+    GpuBindGroupLayoutDesc texBGL = { 1, &texBGE };
+
+    GpuRenderPipelineDesc texDesc{};
+    texDesc.vertexShader = vsCommon;
+    texDesc.fragmentShader = fsTexture;
+    texDesc.vertexBufferLayoutCount = 1;
+    texDesc.vertexBufferLayouts = &vLayout;
+    texDesc.colorTargetCount = 1;
+    texDesc.colorTargetFormats = &colorFmt;
+    texDesc.bindGroupLayoutCount = 1;
+    texDesc.bindGroupLayouts = &texBGL;
+    mPipelineTexture = mDevice->createRenderPipeline(texDesc);
+
+    mDevice->destroyShaderModule(fsTexture);
+
     mDevice->destroyShaderModule(fsLinear);
     mDevice->destroyShaderModule(fsSolid);
     mDevice->destroyShaderModule(vsCommon);
@@ -331,6 +355,7 @@ void VkRenderer::releasePipelines()
     // mPipelineRadial shares mPipelineLinear
     if (mPipelineSolid)  { mDevice->destroyPipeline(mPipelineSolid); mPipelineSolid = nullptr; }
     if (mPipelineLinear) { mDevice->destroyPipeline(mPipelineLinear); mPipelineLinear = nullptr; }
+    if (mPipelineTexture) { mDevice->destroyPipeline(mPipelineTexture); mPipelineTexture = nullptr; }
     mPipelineRadial = nullptr;
 }
 
@@ -743,8 +768,59 @@ RenderData VkRenderer::prepare(RenderSurface* surface, RenderData data,
                                 const Matrix& transform, const Array<RenderData>& clips,
                                 uint8_t opacity, FilterMethod filter, RenderUpdateFlag flags)
 {
-    // 骨架阶段不处理图像
-    return data;
+    if (!surface || !surface->data || surface->w == 0 || surface->h == 0) return data;
+
+    auto* imgData = static_cast<VkRenderDataImage*>(data);
+    if (!imgData) {
+        imgData = new VkRenderDataImage();
+    }
+
+    // Create/recreate texture if size changed
+    bool needNewTexture = !imgData->texture;
+    if (imgData->texture) {
+        auto* tex = static_cast<VkTexture*>(imgData->texture);
+        needNewTexture = (tex->width != surface->w || tex->height != surface->h);
+    }
+    if (needNewTexture) {
+        if (imgData->texture) {
+            if (imgData->bindGroup) mDevice->destroyBindGroup(imgData->bindGroup);
+            mDevice->destroyTexture(imgData->texture);
+        }
+        GpuTextureDesc tdesc{};
+        tdesc.width = surface->w;
+        tdesc.height = surface->h;
+        tdesc.format = GpuTextureFormat::BGRA8Unorm;
+        tdesc.usage = GpuTextureUsage::TextureBinding | GpuTextureUsage::CopyDst;
+        imgData->texture = mDevice->createTexture2D(tdesc);
+
+        // Create bind group with texture + sampler
+        GpuBindGroupEntry tEntry{};
+        tEntry.binding = 0;
+        tEntry.type = GpuBindingType::SampledTexture;
+        tEntry.texture = imgData->texture;
+        GpuBindGroupDesc bgDesc{ 1, &tEntry };
+        imgData->bindGroup = mDevice->createBindGroup(bgDesc);
+    }
+
+    // Upload pixel data (BGRA to RGBA if needed)
+    mDevice->writeTexture(imgData->texture, 0, 0, surface->w, surface->h,
+                          surface->data, surface->stride);
+
+    // Create fullscreen quad vertex buffer (reuse or create once)
+    if (!imgData->vertexBuffer) {
+        float quadVerts[] = {
+            -1.0f,  1.0f, 0.0f, 0.0f,  // top-left
+            -1.0f, -1.0f, 0.0f, 1.0f,  // bottom-left
+             1.0f, -1.0f, 1.0f, 1.0f,  // bottom-right
+            -1.0f,  1.0f, 0.0f, 0.0f,  // top-left (repeat)
+             1.0f, -1.0f, 1.0f, 1.0f,  // bottom-right (repeat)
+             1.0f,  1.0f, 1.0f, 0.0f,  // top-right
+        };
+        imgData->vertexBuffer = mDevice->createBuffer(
+            GpuBufferDesc{ sizeof(quadVerts), GpuBufferUsage::Vertex, quadVerts });
+    }
+
+    return imgData;
 }
 
 bool VkRenderer::postUpdate()
@@ -876,8 +952,28 @@ bool VkRenderer::renderShape(RenderData data)
 
 bool VkRenderer::renderImage(RenderData data)
 {
-    // 骨架阶段不处理图像
-    return false;
+    auto* imgData = static_cast<VkRenderDataImage*>(data);
+    if (!imgData || !imgData->texture || !imgData->vertexBuffer || !imgData->bindGroup || !mActiveRenderPass) {
+        return false;
+    }
+
+    // Bind texture pipeline and draw fullscreen quad
+    if (mLastPipeline != mPipelineTexture) {
+        mActiveRenderPass->setRenderPipeline(mPipelineTexture);
+        mLastPipeline = mPipelineTexture;
+    }
+    if (mLastBindGroup != imgData->bindGroup) {
+        mActiveRenderPass->setBindGroup(0, imgData->bindGroup);
+        mLastBindGroup = imgData->bindGroup;
+    }
+    if (mLastVertexBuffer != imgData->vertexBuffer) {
+        mActiveRenderPass->setVertexBuffer(0, imgData->vertexBuffer);
+        mLastVertexBuffer = imgData->vertexBuffer;
+        mLastIndexBuffer = nullptr;
+    }
+    mActiveRenderPass->draw(6, 1, 0, 0);
+
+    return true;
 }
 
 bool VkRenderer::postRender()

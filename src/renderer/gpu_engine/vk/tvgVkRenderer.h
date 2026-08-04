@@ -26,6 +26,13 @@
 #include "tvgRender.h"
 #include "tvgVkDevice.h"
 
+// Per-image RenderData for VK (texture rendering)
+ struct VkRenderDataImage {
+     GpuTexture*     texture{};
+     GpuBindGroup*   bindGroup{};
+     GpuBuffer*      vertexBuffer{};
+ };
+
 // Vulkan RenderMethod 骨架实现
 // 最小功能集：渲染一个带渐变填充的形状
 struct VkRenderer : RenderMethod
@@ -39,6 +46,7 @@ private:
     GpuRenderPipeline*  mPipelineSolid{};
     GpuRenderPipeline*  mPipelineLinear{};
     GpuRenderPipeline*  mPipelineRadial{};
+    GpuRenderPipeline*  mPipelineTexture{};  // texture sampling pipeline for images
 
     // 共享资源
     GpuBuffer*      mQuadVertexBuffer{};

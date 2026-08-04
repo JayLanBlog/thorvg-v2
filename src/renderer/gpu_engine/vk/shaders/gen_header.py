@@ -11,7 +11,7 @@ lines = [
     '',
 ]
 
-for name in ['vert_common', 'frag_solid', 'frag_linear']:
+for name in ['vert_common', 'frag_solid', 'frag_linear', 'frag_texture']:
     path = os.path.join(base, name + '.spv')
     with open(path, 'rb') as f:
         data = f.read()
