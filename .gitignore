@@ -11,3 +11,7 @@ doc
 *.code-workspace
 .DS_Store
 *.obj
+
+*.lib
+
+*.gif
