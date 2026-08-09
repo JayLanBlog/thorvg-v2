@@ -18,6 +18,14 @@
 
 ---
 
+## 系统架构
+
+<p align="center">
+  <img width="720" src="assets/images/architecture.svg">
+</p>
+
+---
+
 ## 亮点
 
 <p align="center">
