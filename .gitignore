@@ -2,6 +2,7 @@ build
 builddir
 build_*
 gallery*
+benchmarks/
 doc
 .vscode
 .idea

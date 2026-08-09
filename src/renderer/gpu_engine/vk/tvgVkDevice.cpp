@@ -49,7 +49,7 @@ VulkanDevice::VulkanDevice(VkInstance instance, VkPhysicalDevice pd, VkDevice d,
     VkDescriptorPoolCreateInfo dpInfo{};
     dpInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     dpInfo.flags = 0;  // Don't use FREE_DESCRIPTOR_SET — causes pool fragmentation
-    dpInfo.maxSets = 4096;
+    dpInfo.maxSets = 65536;  // large pool for benchmark workloads
     dpInfo.poolSizeCount = 3;
     dpInfo.pPoolSizes = poolSizes;
     vkCreateDescriptorPool(mVkDevice, &dpInfo, nullptr, &mDescPool);
